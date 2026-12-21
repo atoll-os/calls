@@ -7,6 +7,16 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 
 | Commit | From | State |
 | --- | --- | --- |
+| subprojects: use Atoll's libcall-ui | Atoll | the speaker button moves a call between earpiece and loudspeaker on the OnePlus 6T; not yet tested on a phone |
+
+## libcall-ui
+
+The speaker button lives in libcall-ui, which Calls pulls as a meson wrap. The wrap points to
+[atoll-os/libcall-ui](https://github.com/atoll-os/libcall-ui) (its `PATCHES.md` lists the commits): a
+WirePlumber audio handler that switches the card between the Voice Call profiles of the earpiece and
+the loudspeaker, used where WirePlumber newer than 0.5.10 routes calls and libcall-ui is built with
+`libwireplumber-0.5-dev`; callaudiod otherwise. Atoll's `build.sh` installs that package and checks
+that `gnome-calls` links it.
 
 Planned, taken as ideas from VibeOS's dialer (its code only up to the MIT-licensed `6f1972ca`):
 call recording with a voicemail button in the history, blocked numbers, tones while dialling,

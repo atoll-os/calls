@@ -1,5 +1,5 @@
 [wrap-git]
 directory=libcall-ui
-url=https://gitlab.gnome.org/World/Phosh/libcall-ui.git
-revision=3a2044f8e7c45387954ed35d22c6b6309e6751d6
+url=https://github.com/atoll-os/libcall-ui.git
+revision=31a3388e3e76514f23736510fc66398e465752d4
 depth=1
