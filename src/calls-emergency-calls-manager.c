@@ -24,8 +24,8 @@
  * and makes them available for initiating emergency calls.
  */
 
-/* An emergency number in every GSM, UMTS and LTE network (3GPP TS 22.101, 10.1.1), listed where
- * neither the SIM nor the country says one */
+/* An emergency number in every GSM, UMTS and LTE network (3GPP TS 22.101, 10.1.1), listed for
+ * every origin that makes such calls, whatever its SIM and the country say */
 #define FALLBACK_NUMBER "112"
 
 typedef struct _CallsEmergencyCallsManager {
@@ -199,10 +199,12 @@ handle_get_emergency_contacts (CallsDBusEmergencyCalls *object,
     }
   }
 
-  for (int i = 0; g_hash_table_size (numbers) == 0 && i < g_list_model_get_n_items (self->origins); i++) {
+  /* Last, so that the name from the country's list is the one shown if it has the number too */
+  for (int i = 0; i < g_list_model_get_n_items (self->origins); i++) {
     g_autoptr (CallsOrigin) origin = g_list_model_get_item (self->origins, i);
 
-    if (calls_origin_supports_protocol (origin, "tel")) {
+    if (!g_hash_table_contains (numbers, FALLBACK_NUMBER) &&
+        calls_origin_supports_protocol (origin, "tel")) {
       add_emergency_contact (&contacts_builder,
                              FALLBACK_NUMBER,
                              FALLBACK_NUMBER,
