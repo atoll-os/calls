@@ -220,7 +220,11 @@ get_property (GObject    *object,
     break;
 
   case PROP_EMERGENCY_NUMBERS:
-    g_value_set_boxed (value, emergency_numbers);
+    /* For tests: other numbers, separated by commas */
+    if (g_getenv ("CALLS_DUMMY_EMERGENCY_NUMBERS"))
+      g_value_take_boxed (value, g_strsplit (g_getenv ("CALLS_DUMMY_EMERGENCY_NUMBERS"), ",", -1));
+    else
+      g_value_set_boxed (value, emergency_numbers);
     break;
 
   default:

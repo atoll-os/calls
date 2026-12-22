@@ -39,6 +39,14 @@
 #include <glib/gi18n.h>
 #include <glib-object.h>
 
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/wayland/gdkwayland.h>
+#endif
+
+/* The Wayland app ID of this window. The other windows have the application's: a lock screen
+ * that shows calls has to tell this window from the one with the dial pad and the history */
+#define CALL_WINDOW_APP_ID "org.gnome.Calls.CallWindow"
+
 
 struct _CallsCallWindow {
   GtkApplicationWindow    parent_instance;
@@ -295,6 +303,24 @@ calls_call_window_init (CallsCallWindow *self)
 
 
 static void
+map (GtkWidget *widget)
+{
+  GTK_WIDGET_CLASS (calls_call_window_parent_class)->map (widget);
+
+  /* GDK takes an application ID only for a toplevel the compositor knows, and forgets it when the
+   * window is hidden. This is still before the first frame, with which the window appears */
+#ifdef GDK_WINDOWING_WAYLAND
+  {
+    GdkSurface *surface = gtk_native_get_surface (GTK_NATIVE (widget));
+
+    if (GDK_IS_WAYLAND_TOPLEVEL (surface))
+      gdk_wayland_toplevel_set_application_id (GDK_TOPLEVEL (surface), CALL_WINDOW_APP_ID);
+  }
+#endif
+}
+
+
+static void
 dispose (GObject *object)
 {
   CallsCallWindow *self = CALLS_CALL_WINDOW (object);
@@ -316,6 +342,8 @@ calls_call_window_class_init (CallsCallWindowClass *klass)
 
   object_class->constructed = constructed;
   object_class->dispose = dispose;
+
+  widget_class->map = map;
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/call-window.ui");
   gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, toast_overlay);

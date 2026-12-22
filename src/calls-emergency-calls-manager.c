@@ -24,6 +24,10 @@
  * and makes them available for initiating emergency calls.
  */
 
+/* An emergency number in every GSM, UMTS and LTE network (3GPP TS 22.101, 10.1.1), listed for
+ * every origin that makes such calls, whatever its SIM and the country say */
+#define FALLBACK_NUMBER "112"
+
 typedef struct _CallsEmergencyCallsManager {
   CallsDBusEmergencyCallsSkeleton parent;
 
@@ -66,6 +70,22 @@ on_origins_changed (CallsEmergencyCallsManager *self,
 }
 
 
+/* Whether get_emergency_contacts () lists the number for this origin: the numbers of its SIM and
+ * those of the country it is in, and FALLBACK_NUMBER */
+static gboolean
+origin_has_emergency_number (CallsOrigin *origin,
+                             const char  *number)
+{
+  g_auto (GStrv) by_location =
+    calls_emergency_call_types_get_numbers_by_country_code (calls_origin_get_network_country_code (origin));
+  g_auto (GStrv) by_origin = calls_origin_get_emergency_numbers (origin);
+
+  return (by_location && g_strv_contains ((const char * const *) by_location, number)) ||
+         (by_origin && g_strv_contains ((const char * const *) by_origin, number)) ||
+         (calls_origin_supports_protocol (origin, "tel") && g_str_equal (number, FALLBACK_NUMBER));
+}
+
+
 static gboolean
 handle_call_emergency_contact (CallsDBusEmergencyCalls *object,
                                GDBusMethodInvocation   *invocation,
@@ -79,20 +99,13 @@ handle_call_emergency_contact (CallsDBusEmergencyCalls *object,
   /* Pick the first origin that supports the given emergency number */
   for (int i = 0; i < g_list_model_get_n_items (self->origins); i++) {
     g_autoptr (CallsOrigin) origin = g_list_model_get_item (self->origins, i);
-    g_auto (GStrv) emergency_numbers = NULL;
-
-    emergency_numbers = calls_origin_get_emergency_numbers (origin);
-    if (!emergency_numbers)
+    if (!origin_has_emergency_number (origin, arg_id))
       continue;
 
-    for (int j = 0; j < g_strv_length (emergency_numbers); j++) {
-      if (g_strcmp0 (arg_id, emergency_numbers[j]) == 0) {
-        g_debug ("Dialing %s via %s", arg_id, calls_origin_get_name (origin));
-        calls_origin_dial (origin, arg_id);
-        calls_dbus_emergency_calls_complete_call_emergency_contact (object, invocation);
-        goto done;
-      }
-    }
+    g_debug ("Dialing %s via %s", arg_id, calls_origin_get_name (origin));
+    calls_origin_dial (origin, arg_id);
+    calls_dbus_emergency_calls_complete_call_emergency_contact (object, invocation);
+    goto done;
   }
 
   g_dbus_method_invocation_return_error (invocation, G_DBUS_ERROR,
@@ -185,6 +198,21 @@ handle_get_emergency_contacts (CallsDBusEmergencyCalls *object,
       g_hash_table_insert (numbers, g_strdup (emergency_numbers[j]), NULL);
     }
   }
+
+  /* Last, so that the name from the country's list is the one shown if it has the number too */
+  for (int i = 0; i < g_list_model_get_n_items (self->origins); i++) {
+    g_autoptr (CallsOrigin) origin = g_list_model_get_item (self->origins, i);
+
+    if (!g_hash_table_contains (numbers, FALLBACK_NUMBER) &&
+        calls_origin_supports_protocol (origin, "tel")) {
+      add_emergency_contact (&contacts_builder,
+                             FALLBACK_NUMBER,
+                             FALLBACK_NUMBER,
+                             CALLS_EMERGENCY_CONTACT_SOURCE_UNKNOWN);
+      g_hash_table_add (numbers, g_strdup (FALLBACK_NUMBER));
+    }
+  }
+
   contacts = g_variant_builder_end (&contacts_builder);
 
   calls_dbus_emergency_calls_complete_get_emergency_contacts (object, invocation, contacts);
