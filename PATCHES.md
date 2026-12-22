@@ -8,6 +8,8 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | Commit | From | State |
 | --- | --- | --- |
 | subprojects: use Atoll's libcall-ui | Atoll | the speaker button moves a call between earpiece and loudspeaker on the OnePlus 6T; not yet tested on a phone |
+| call-window: Give the window an app ID of its own | Atoll | the lock screen of Atoll's GNOME Shell shows this window, and only this one |
+| emergency-calls-manager: Dial every number that is listed | Atoll | the emergency button of the lock screen; not yet tested on a phone |
 
 ## libcall-ui
 

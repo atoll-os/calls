@@ -263,6 +263,40 @@ test_emergency_calls_numbers (DBusTestFixture *fixture, gconstpointer unused)
 }
 
 
+static void
+test_emergency_calls_call (DBusTestFixture *fixture, gconstpointer unused)
+{
+  g_autoptr (GError) error = NULL;
+  GList *objects;
+
+  /* The dial pad's numbers are none of this interface's */
+  g_assert_false (calls_dbus_emergency_calls_call_call_emergency_contact_sync (fixture->ec_manager,
+                                                                               "0123456",
+                                                                               NULL,
+                                                                               &error));
+  g_assert_error (error, G_DBUS_ERROR, G_DBUS_ERROR_NOT_SUPPORTED);
+  g_clear_error (&error);
+
+  /* A number of the origin, and the one that works in every cellular network */
+  g_assert_true (calls_dbus_emergency_calls_call_call_emergency_contact_sync (fixture->ec_manager,
+                                                                              "123",
+                                                                              NULL,
+                                                                              &error));
+  g_assert_no_error (error);
+  g_assert_true (calls_dbus_emergency_calls_call_call_emergency_contact_sync (fixture->ec_manager,
+                                                                              "112",
+                                                                              NULL,
+                                                                              &error));
+  g_assert_no_error (error);
+
+  while (g_main_context_iteration (NULL, FALSE));
+
+  objects = g_dbus_object_manager_get_objects (fixture->calls_manager);
+  g_assert_cmpint (g_list_length (objects), ==, 2);
+  g_list_free_full (objects, g_object_unref);
+}
+
+
 int
 main (int   argc,
       char *argv[])
@@ -275,6 +309,8 @@ main (int   argc,
               fixture_setup, test_interact_call, fixture_teardown);
   g_test_add ("/Calls/DBus/emergency-calls/numbers", DBusTestFixture, NULL,
               fixture_setup, test_emergency_calls_numbers, fixture_teardown);
+  g_test_add ("/Calls/DBus/emergency-calls/call", DBusTestFixture, NULL,
+              fixture_setup, test_emergency_calls_call, fixture_teardown);
 
   g_test_run ();
 }
