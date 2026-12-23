@@ -25,33 +25,33 @@
 #define G_LOG_DOMAIN "CallsHistoryBox"
 
 #include "calls-history-box.h"
-#include "calls-call-record.h"
-#include "calls-call-record-row.h"
+#include "calls-history-model.h"
+#include "calls-history-row.h"
 #include "calls-util.h"
 
 #include <glib/gi18n.h>
-#include <glib-object.h>
 
-#define CALLS_HISTORY_SIZE_INITIAL 75
-#define CALLS_HISTORY_SIZE_INCREMENTS 50
-#define CALLS_HISTORY_RESET_SIZE_POSITION_THRESHOLD 500
-#define CALLS_HISTORY_INCREASE_N_PAGES_THRESHOLD 2
+/* A list view makes 200 rows as soon as there are as many items: too many for the start */
+#define N_ROWS_START 40
+#define N_ROWS_MORE 100
+#define PAGES_LEFT 3
 
 struct _CallsHistoryBox {
   AdwBin             parent_instance;
 
   GtkStack          *stack;
-  GtkListBox        *history;
+  GtkListView       *list;
   GtkScrolledWindow *scrolled_window;
-  GtkAdjustment     *scroll_adjustment;
+  guint              to_top_id;
+  guint              to_top_frames;
 
   GListModel        *model;
-  GtkSliceListModel *slice_model;
+  CallsHistoryModel *history;
+  GtkSliceListModel *slice;       /* the part of the history that the list view knows */
 
-  gsize              n_items;
-
-  gulong             model_changed_handler_id;
-
+  GDateTime         *today;
+  guint              new_day_id;
+  GtkWindow         *window;      /* unowned: only to disconnect */
 };
 
 G_DEFINE_TYPE (CallsHistoryBox, calls_history_box, ADW_TYPE_BIN);
@@ -66,111 +66,235 @@ static GParamSpec *props[PROP_LAST_PROP];
 
 
 static void
-on_model_changed (GListModel      *model,
-                  guint            position,
-                  guint            removed,
-                  guint            added,
-                  CallsHistoryBox *self)
+update_stack (CallsHistoryBox *self)
 {
-  gchar *child_name;
+  gboolean has_rows;
 
-  self->n_items = self->n_items + added - removed;
-  if (self->n_items == 0)
-    child_name = "empty";
-  else
-    child_name = "history";
+  /* before the model is there */
+  if (!self->history)
+    return;
 
-  gtk_stack_set_visible_child_name (self->stack, child_name);
+  has_rows = g_list_model_get_n_items (G_LIST_MODEL (self->history)) > 0;
+  gtk_stack_set_visible_child_name (self->stack, has_rows ? "history" : "empty");
+}
+
+
+static gboolean
+scroll_to_top (GtkWidget     *widget,
+               GdkFrameClock *clock,
+               gpointer       user_data)
+{
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (user_data);
+
+  gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (self->scrolled_window), 0);
+  /* the list moves in the layout of the first frame */
+  if (++self->to_top_frames < 3)
+    return G_SOURCE_CONTINUE;
+
+  self->to_top_id = 0;
+  return G_SOURCE_REMOVE;
+}
+
+
+/* The list view stays with the row that is at its top edge, and so hides what is put in before that:
+ * a new call, and the title of the first day. Whoever is at the top wants to see the top */
+static void
+on_items_changed (CallsHistoryBox *self)
+{
+  update_stack (self);
+
+  if (self->to_top_id ||
+      gtk_adjustment_get_value (gtk_scrolled_window_get_vadjustment (self->scrolled_window)) > 0)
+    return;
+
+  self->to_top_frames = 0;
+  self->to_top_id = gtk_widget_add_tick_callback (GTK_WIDGET (self->list), scroll_to_top, self, NULL);
+}
+
+
+/* Gives the list view more before its end is reached, and less again at the top */
+static void
+on_scrolled (CallsHistoryBox *self,
+             GtkAdjustment   *adjustment)
+{
+  double position = gtk_adjustment_get_value (adjustment);
+  double page_size = gtk_adjustment_get_page_size (adjustment);
+  guint size;
+
+  if (!self->slice)
+    return;
+
+  size = gtk_slice_list_model_get_size (self->slice);
+  if (position <= 0)
+    gtk_slice_list_model_set_size (self->slice, N_ROWS_START);
+  else if (position + (1 + PAGES_LEFT) * page_size > gtk_adjustment_get_upper (adjustment) &&
+           size < g_list_model_get_n_items (G_LIST_MODEL (self->history)))
+    gtk_slice_list_model_set_size (self->slice, size + N_ROWS_MORE);
 }
 
 
 static void
-delete_call_cb (CallsCallRecord *record,
-                CallsHistoryBox *self)
+on_delete_group (CallsHistoryBox *self,
+                 CallsCallGroup  *group)
 {
-  guint position;
-  guint id;
-  gboolean ok;
+  for (guint i = 0; i < calls_call_group_get_n_records (group); i++) {
+    CallsCallRecord *record = calls_call_group_get_record (group, i);
+    guint position;
 
-  g_return_if_fail (CALLS_IS_CALL_RECORD (record));
-
-  ok = calls_find_in_model (self->model,
-                            record,
-                            &position);
-
-  g_object_get (G_OBJECT (record),
-                "id",
-                &id,
-                NULL);
-
-  if (!ok) {
-    g_warning ("Could not find record with id %u in model",
-               id);
-    return;
+    g_signal_emit_by_name (record, "call-delete");
+    if (calls_find_in_model (self->model, record, &position))
+      g_list_store_remove (G_LIST_STORE (self->model), position);
   }
-
-  g_list_store_remove ((GListStore *) self->model, position);
-}
-
-
-static GtkWidget *
-create_row_cb (CallsCallRecord *record,
-               CallsHistoryBox *self)
-{
-  GtkWidget *row_widget;
-
-  row_widget = GTK_WIDGET (calls_call_record_row_new (record));
-
-  g_debug ("Created new row [%p] for record [%p]",
-           row_widget, record);
-
-  g_signal_connect (record,
-                    "call-delete",
-                    G_CALLBACK (delete_call_cb),
-                    self);
-  return row_widget;
 }
 
 
 static void
-on_adjustment_position_changed (GtkAdjustment   *adjustment,
-                                CallsHistoryBox *self)
+on_setup_row (GtkSignalListItemFactory *factory,
+              GtkListItem              *item,
+              CallsHistoryBox          *self)
 {
-  double position;
-  double upper_limit;
-  double page_size;
-  guint old_size;
+  GtkWidget *row = calls_history_row_new ();
 
-  g_assert (CALLS_IS_HISTORY_BOX (self));
+  g_signal_connect_object (row, "delete", G_CALLBACK (on_delete_group), self, G_CONNECT_SWAPPED);
+  gtk_list_item_set_child (item, row);
+}
 
-  position = gtk_adjustment_get_value (adjustment);
-  page_size = gtk_adjustment_get_page_size (adjustment);
-  old_size = gtk_slice_list_model_get_size (self->slice_model);
 
-  if (position < CALLS_HISTORY_RESET_SIZE_POSITION_THRESHOLD) {
-    if (old_size == CALLS_HISTORY_SIZE_INITIAL)
-      return;
+static void
+on_bind_row (GtkSignalListItemFactory *factory,
+             GtkListItem              *item,
+             CallsHistoryBox          *self)
+{
+  calls_history_row_set_group (CALLS_HISTORY_ROW (gtk_list_item_get_child (item)),
+                               CALLS_CALL_GROUP (gtk_list_item_get_item (item)));
+}
 
-    g_debug ("Resetting to initial size: %u",
-             CALLS_HISTORY_SIZE_INITIAL);
-    gtk_slice_list_model_set_size (self->slice_model, CALLS_HISTORY_SIZE_INITIAL);
+
+static void
+on_unbind_row (GtkSignalListItemFactory *factory,
+               GtkListItem              *item,
+               CallsHistoryBox          *self)
+{
+  calls_history_row_set_group (CALLS_HISTORY_ROW (gtk_list_item_get_child (item)), NULL);
+}
+
+
+static char *
+format_day (GDateTime *time)
+{
+  g_autoptr (GDateTime) now = g_date_time_new_now_local ();
+
+  if (calls_date_time_is_same_day (now, time))
+    return g_strdup (_("Today"));
+
+  if (calls_date_time_is_yesterday (now, time))
+    return g_strdup (_("Yesterday"));
+
+  if (g_date_time_compare (time, now) < 0 && g_date_time_difference (now, time) < 6 * G_TIME_SPAN_DAY)
+    return g_date_time_format (time, "%A");
+
+  /* Translators: a day in the history, see https://docs.gtk.org/glib/method.DateTime.format.html */
+  return g_date_time_format (time, calls_date_time_is_same_year (now, time) ? _("%B %-d") : _("%B %-d, %Y"));
+}
+
+
+static void
+on_setup_header (GtkSignalListItemFactory *factory,
+                 GtkListHeader            *header,
+                 CallsHistoryBox          *self)
+{
+  GtkWidget *label = gtk_label_new (NULL);
+
+  gtk_label_set_xalign (GTK_LABEL (label), 0);
+  gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_END);
+  gtk_widget_add_css_class (label, "heading");
+  gtk_list_header_set_child (header, label);
+}
+
+
+static void
+on_bind_header (GtkSignalListItemFactory *factory,
+                GtkListHeader            *header,
+                CallsHistoryBox          *self)
+{
+  CallsCallGroup *group = CALLS_CALL_GROUP (gtk_list_header_get_item (header));
+  g_autofree char *day = format_day (calls_call_group_get_time (group));
+
+  gtk_label_set_label (GTK_LABEL (gtk_list_header_get_child (header)), day);
+}
+
+
+static gboolean on_midnight (gpointer user_data);
+
+/* Makes "Today" right again. A timeout does not count the time the phone slept, so this is also
+ * called whenever the window becomes active */
+static void
+update_day (CallsHistoryBox *self)
+{
+  g_autoptr (GDateTime) now = g_date_time_new_now_local ();
+  g_autoptr (GDateTime) tomorrow = g_date_time_add_days (now, 1);
+  g_autoptr (GDateTime) midnight = NULL;
+
+  if (self->today && calls_date_time_is_same_day (now, self->today))
     return;
+
+  if (self->today)
+    calls_history_model_new_day (self->history);
+  g_clear_pointer (&self->today, g_date_time_unref);
+  self->today = g_date_time_ref (now);
+
+  midnight = g_date_time_new_local (g_date_time_get_year (tomorrow),
+                                    g_date_time_get_month (tomorrow),
+                                    g_date_time_get_day_of_month (tomorrow),
+                                    0, 0, 0);
+  g_clear_handle_id (&self->new_day_id, g_source_remove);
+  self->new_day_id =
+    g_timeout_add_seconds (midnight ? g_date_time_difference (midnight, now) / G_TIME_SPAN_SECOND + 1 : 3600,
+                           on_midnight, self);
+}
+
+
+static gboolean
+on_midnight (gpointer user_data)
+{
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (user_data);
+
+  self->new_day_id = 0;
+  update_day (self);
+  /* the clock was set back in between: once more */
+  if (!self->new_day_id)
+    self->new_day_id = g_timeout_add_seconds (3600, on_midnight, self);
+
+  return G_SOURCE_REMOVE;
+}
+
+
+static void
+calls_history_box_root (GtkWidget *widget)
+{
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (widget);
+  GtkRoot *root;
+
+  GTK_WIDGET_CLASS (calls_history_box_parent_class)->root (widget);
+
+  root = gtk_widget_get_root (widget);
+  if (GTK_IS_WINDOW (root)) {
+    self->window = GTK_WINDOW (root);
+    g_signal_connect_swapped (root, "notify::is-active", G_CALLBACK (update_day), self);
   }
+}
 
-  upper_limit = gtk_adjustment_get_upper (adjustment);
 
-  if (position > upper_limit - CALLS_HISTORY_INCREASE_N_PAGES_THRESHOLD * page_size) {
-    guint new_size = old_size + CALLS_HISTORY_SIZE_INCREMENTS;
+static void
+calls_history_box_unroot (GtkWidget *widget)
+{
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (widget);
 
-    new_size = MIN (new_size, self->n_items);
+  if (self->window)
+    g_signal_handlers_disconnect_by_data (self->window, self);
+  self->window = NULL;
 
-    if (old_size == new_size)
-      return;
-
-    g_debug ("Increasing history slice from %u to %u",
-             old_size, new_size);
-    gtk_slice_list_model_set_size (self->slice_model, new_size);
-  }
+  GTK_WIDGET_CLASS (calls_history_box_parent_class)->unroot (widget);
 }
 
 
@@ -199,29 +323,23 @@ static void
 constructed (GObject *object)
 {
   CallsHistoryBox *self = CALLS_HISTORY_BOX (object);
+  g_autoptr (GtkNoSelection) selection = NULL;
 
   g_assert (self->model != NULL);
 
   G_OBJECT_CLASS (calls_history_box_parent_class)->constructed (object);
 
-  self->slice_model = gtk_slice_list_model_new (g_object_ref (self->model),
-                                                0,
-                                                CALLS_HISTORY_SIZE_INITIAL);
+  self->history = calls_history_model_new (self->model);
+  g_signal_connect_object (self->history, "items-changed",
+                           G_CALLBACK (on_items_changed), self, G_CONNECT_SWAPPED);
+  self->slice = gtk_slice_list_model_new (G_LIST_MODEL (g_object_ref (self->history)), 0, N_ROWS_START);
+  g_signal_connect_object (gtk_scrolled_window_get_vadjustment (self->scrolled_window), "value-changed",
+                           G_CALLBACK (on_scrolled), self, G_CONNECT_SWAPPED);
+  selection = gtk_no_selection_new (G_LIST_MODEL (g_object_ref (self->slice)));
+  gtk_list_view_set_model (self->list, GTK_SELECTION_MODEL (selection));
 
-  self->model_changed_handler_id =
-    g_signal_connect (self->model,
-                      "items-changed",
-                      G_CALLBACK (on_model_changed),
-                      self);
-  g_assert (self->model_changed_handler_id != 0);
-
-  gtk_list_box_bind_model (self->history,
-                           G_LIST_MODEL (self->slice_model),
-                           (GtkListBoxCreateWidgetFunc) create_row_cb,
-                           self,
-                           NULL);
-
-  on_model_changed (self->model, 0, 0, g_list_model_get_n_items (self->model), self);
+  update_day (self);
+  on_items_changed (self);
 }
 
 
@@ -230,8 +348,10 @@ dispose (GObject *object)
 {
   CallsHistoryBox *self = CALLS_HISTORY_BOX (object);
 
-  g_clear_signal_handler (&self->model_changed_handler_id, self->model);
-  g_clear_object (&self->slice_model);
+  g_clear_handle_id (&self->new_day_id, g_source_remove);
+  g_clear_pointer (&self->today, g_date_time_unref);
+  g_clear_object (&self->slice);
+  g_clear_object (&self->history);
   g_clear_object (&self->model);
 
   G_OBJECT_CLASS (calls_history_box_parent_class)->dispose (object);
@@ -247,6 +367,8 @@ calls_history_box_class_init (CallsHistoryBoxClass *klass)
   object_class->set_property = set_property;
   object_class->constructed = constructed;
   object_class->dispose = dispose;
+  widget_class->root = calls_history_box_root;
+  widget_class->unroot = calls_history_box_unroot;
 
   props[PROP_MODEL] =
     g_param_spec_object ("model",
@@ -260,7 +382,7 @@ calls_history_box_class_init (CallsHistoryBoxClass *klass)
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/history-box.ui");
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, stack);
-  gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, history);
+  gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, list);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, scrolled_window);
 }
 
@@ -268,14 +390,20 @@ calls_history_box_class_init (CallsHistoryBoxClass *klass)
 static void
 calls_history_box_init (CallsHistoryBox *self)
 {
+  g_autoptr (GtkListItemFactory) rows = gtk_signal_list_item_factory_new ();
+  g_autoptr (GtkListItemFactory) headers = gtk_signal_list_item_factory_new ();
+
+
   gtk_widget_init_template (GTK_WIDGET (self));
 
-  self->scroll_adjustment = gtk_scrolled_window_get_vadjustment (self->scrolled_window);
+  g_signal_connect_object (rows, "setup", G_CALLBACK (on_setup_row), self, 0);
+  g_signal_connect_object (rows, "bind", G_CALLBACK (on_bind_row), self, 0);
+  g_signal_connect_object (rows, "unbind", G_CALLBACK (on_unbind_row), self, 0);
+  gtk_list_view_set_factory (self->list, rows);
 
-  g_signal_connect (self->scroll_adjustment,
-                    "value-changed",
-                    G_CALLBACK (on_adjustment_position_changed),
-                    self);
+  g_signal_connect_object (headers, "setup", G_CALLBACK (on_setup_header), self, 0);
+  g_signal_connect_object (headers, "bind", G_CALLBACK (on_bind_header), self, 0);
+  gtk_list_view_set_header_factory (self->list, headers);
 }
 
 

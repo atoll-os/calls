@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="CallsHistoryBox" parent="AdwBin">
-    <child>
+    <property name="child">
       <object class="GtkStack" id="stack">
-        <property name="hexpand">True</property>
         <child>
           <object class="GtkStackPage">
             <property name="name">empty</property>
@@ -21,27 +20,27 @@
             <property name="child">
               <object class="GtkScrolledWindow" id="scrolled_window">
                 <property name="hscrollbar-policy">never</property>
-                <child>
-                  <object class="AdwClamp">
-                    <child>
-                      <object class="GtkListBox" id="history">
-                        <property name="margin-start">12</property>
-                        <property name="margin-end">12</property>
-                        <property name="margin-top">12</property>
-                        <property name="margin-bottom">12</property>
-                        <property name="valign">start</property>
+                <property name="child">
+                  <object class="AdwClampScrollable">
+                    <property name="child">
+                      <object class="GtkListView" id="list">
+                        <accessibility>
+                          <property name="label" translatable="yes">Recent calls</property>
+                        </accessibility>
                         <style>
-                          <class name="boxed-list"/>
+                          <class name="history"/>
+                          <class name="rich-list"/>
+                          <class name="flush-rows"/>
                         </style>
                       </object>
-                    </child>
+                    </property>
                   </object>
-                </child>
+                </property>
               </object>
             </property>
           </object>
         </child>
       </object>
-    </child>
+    </property>
   </template>
 </interface>
