@@ -15,6 +15,7 @@
 
 #include "calls-contacts-row.h"
 #include "calls-contacts-provider.h"
+#include "calls-util.h"
 
 struct _CallsContactsRow {
   GtkListBoxRow    parent_instance;
@@ -59,6 +60,31 @@ insert_phonenumber (CallsContactsRow *self,
   self->n_phonenumbers++;
 }
 
+/**
+ * calls_contacts_row_get_number:
+ * @phone: A phone number of a contact
+ *
+ * Folks keeps the "+" of a number only where it is the first character, so
+ * invisible characters go before it gets to see the number.
+ *
+ * Returns: (transfer full) (nullable): The number to show and to dial
+ */
+char *
+calls_contacts_row_get_number (FolksPhoneFieldDetails *phone)
+{
+  const char *value = folks_abstract_field_details_get_value (FOLKS_ABSTRACT_FIELD_DETAILS (phone));
+  g_autofree char *clean = NULL;
+  g_autoptr (FolksPhoneFieldDetails) cleaned = NULL;
+
+  if (!value)
+    return NULL;
+
+  clean = calls_number_clean (value);
+  cleaned = folks_phone_field_details_new (clean, NULL);
+
+  return folks_phone_field_details_get_normalised (cleaned);
+}
+
 static void
 phone_numbers_changed_cb (CallsContactsRow *self)
 {
@@ -80,7 +106,7 @@ phone_numbers_changed_cb (CallsContactsRow *self)
     if (FOLKS_IS_PHONE_FIELD_DETAILS (detail)) {
       FolksPhoneFieldDetails *phone = FOLKS_PHONE_FIELD_DETAILS (detail);
       g_autofree gchar *number = NULL;
-      number = folks_phone_field_details_get_normalised (phone);
+      number = calls_contacts_row_get_number (phone);
       if (number)
         insert_phonenumber (self, number);
     }

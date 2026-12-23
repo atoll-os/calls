@@ -97,6 +97,97 @@ calls_number_is_ussd (const char *number)
 }
 
 /**
+ * calls_number_clean:
+ * @number: A phone number as somebody wrote it
+ *
+ * Numbers that were copied from a web page or a messenger can carry characters
+ * nobody sees: marks for the direction of the text around them, joiners, or
+ * spaces and hyphens that do not break a line. Such a mark in front of the "+"
+ * hides it from everything that looks at the first character.
+ *
+ * Returns: (transfer full): @number without invisible characters, and with
+ * plain spaces and hyphens.
+ */
+char *
+calls_number_clean (const char *number)
+{
+  g_autofree char *valid = NULL;
+  GString *clean;
+
+  g_return_val_if_fail (number != NULL, NULL);
+
+  valid = g_utf8_make_valid (number, -1);
+  clean = g_string_new (NULL);
+
+  for (const char *p = valid; *p; p = g_utf8_next_char (p)) {
+    gunichar c = g_utf8_get_char (p);
+
+    switch (g_unichar_type (c)) {
+    case G_UNICODE_FORMAT:
+    case G_UNICODE_CONTROL:
+      break;
+
+    case G_UNICODE_SPACE_SEPARATOR:
+      g_string_append_c (clean, ' ');
+      break;
+
+    case G_UNICODE_DASH_PUNCTUATION:
+      g_string_append_c (clean, '-');
+      break;
+
+    default:
+      g_string_append_unichar (clean, c);
+    }
+  }
+
+  return g_string_free (clean, FALSE);
+}
+
+
+#define DIALLING    "0-9*#+ABCD"
+#define SIGNALLING  ",TP!W@X"
+#define VISUAL      "[:space:]\\-.()t/"
+#define REJECT_RE   "[^" DIALLING SIGNALLING VISUAL "]"
+#define VISUAL_RE   "[" VISUAL "]"
+
+/**
+ * calls_number_get_dial_string:
+ * @number: A phone number as somebody wrote it
+ *
+ * Returns: (transfer full) (nullable): What to dial for @number, without
+ * separators that are only there for reading, or %NULL if @number contains
+ * something that cannot be dialed.
+ */
+char *
+calls_number_get_dial_string (const char *number)
+{
+  g_autofree char *clean = NULL;
+  g_autoptr (GRegex) reject = NULL;
+  g_autoptr (GRegex) visual = NULL;
+  g_autoptr (GError) error = NULL;
+  char *dial_string;
+
+  g_return_val_if_fail (number != NULL, NULL);
+
+  clean = calls_number_clean (number);
+
+  reject = g_regex_new (REJECT_RE, 0, 0, NULL);
+  visual = g_regex_new (VISUAL_RE, 0, 0, NULL);
+  g_return_val_if_fail (reject && visual, NULL);
+
+  if (g_regex_match (reject, clean, 0, NULL))
+    return NULL;
+
+  dial_string = g_regex_replace_literal (visual, clean, -1, 0, "", 0, &error);
+  if (!dial_string)
+    g_warning ("Error replacing visual separators in dial number: %s",
+               error->message);
+
+  return dial_string;
+}
+
+
+/**
  * calls_find_in_model:
  * @list: A #GListModel
  * @item: The #gpointer to find
