@@ -45,6 +45,12 @@ calls_deps = [
   libcall_ui_dep,
 ]
 
+priel_dep = dependency('priel-0', required: get_option('priel'))
+if priel_dep.found()
+  calls_deps += priel_dep
+endif
+config_data.set('HAVE_PRIEL', priel_dep.found())
+
 
 calls_vala_deps = [dependency('libebook-contacts-1.2'), dependency('folks')]
 

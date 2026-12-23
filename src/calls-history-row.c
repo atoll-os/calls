@@ -14,13 +14,18 @@
 
 #include <glib/gi18n.h>
 
+#ifdef HAVE_PRIEL
+#include <priel.h>
+#endif
+
 /*
  * CallsHistoryRow:
  *
  * A row of the history. The list view uses it again for other calls, so everything that belongs to
  * a call is set in calls_history_row_set_group ().
  *
- * What can be done with a call is in the menu of the row (long press, right click, Menu key).
+ * What can be done with a call is in the menu of the row (long press, right click, Menu key). With
+ * Priel a swipe calls back, or deletes.
  */
 
 struct _CallsHistoryRow {
@@ -42,6 +47,10 @@ struct _CallsHistoryRow {
   CallsBestMatch     *contact;
   GBindingGroup      *contact_bindings;
 
+#ifdef HAVE_PRIEL
+  GtkWidget          *context_bin;
+  GtkWidget          *swipe_bin;
+#endif
 };
 
 G_DEFINE_TYPE (CallsHistoryRow, calls_history_row, ADW_TYPE_BIN)
@@ -138,6 +147,79 @@ static const GActionEntry entries[] =
 };
 
 
+#ifdef HAVE_PRIEL
+static PrielSwipeAction *
+new_swipe_action (const char    *title,
+                  const char    *icon_name,
+                  PrielSwipeRole role,
+                  const char    *action_name,
+                  GVariant      *target)
+{
+  PrielSwipeAction *action = priel_swipe_action_new ();
+
+  priel_swipe_action_set_title (action, title);
+  priel_swipe_action_set_icon_name (action, icon_name);
+  priel_swipe_action_set_role (action, role);
+  priel_swipe_action_set_action_target_value (action, target);
+  priel_swipe_action_set_action_name (action, action_name);
+
+  return action;
+}
+
+
+/* A swipe acts when its animation is over, and the list may have given the row to another call by
+ * then. So the action holds what was swiped, and every call gets new ones: with another target in the
+ * old one the swipe would call somebody else */
+static void
+update_swipe_actions (CallsHistoryRow *self,
+                      const char      *call_name,
+                      GVariant        *call_target)
+{
+  g_autoptr (PrielSwipeAction) call = NULL;
+  g_autoptr (PrielSwipeAction) delete = NULL;
+
+  if (call_name)
+    call = new_swipe_action (_("Call"), "call-start-symbolic", PRIEL_SWIPE_ROLE_SUCCESS, call_name, call_target);
+
+  if (self->group) {
+    g_autoptr (GVariant) ids = g_variant_ref_sink (calls_call_group_get_ids (self->group));
+
+    delete = new_swipe_action (_("Delete"), "user-trash-symbolic", PRIEL_SWIPE_ROLE_DESTRUCTIVE,
+                               "history.delete-calls", ids);
+    priel_swipe_action_set_dismisses (delete, TRUE);
+  }
+
+  priel_swipe_bin_set_start_action (PRIEL_SWIPE_BIN (self->swipe_bin), call);
+  priel_swipe_bin_set_end_action (PRIEL_SWIPE_BIN (self->swipe_bin), delete);
+}
+
+
+static void
+close_menu (CallsHistoryRow *self)
+{
+  priel_context_bin_popdown (PRIEL_CONTEXT_BIN (self->context_bin));
+}
+
+
+static void
+add_touch (CallsHistoryRow *self)
+{
+  self->context_bin = priel_context_bin_new ();
+  self->swipe_bin = priel_swipe_bin_new ();
+
+  g_object_ref (self->content);
+  adw_bin_set_child (ADW_BIN (self), NULL);
+  priel_swipe_bin_set_child (PRIEL_SWIPE_BIN (self->swipe_bin), self->content);
+  g_object_unref (self->content);
+
+  priel_context_bin_set_child (PRIEL_CONTEXT_BIN (self->context_bin), self->swipe_bin);
+  priel_context_bin_set_menu_model (PRIEL_CONTEXT_BIN (self->context_bin), self->context_menu);
+  g_signal_connect_object (self->context_bin, "setup-menu",
+                           G_CALLBACK (update_actions), self, G_CONNECT_SWAPPED);
+
+  adw_bin_set_child (ADW_BIN (self), self->context_bin);
+}
+#else
 static void
 close_menu (CallsHistoryRow *self)
 {
@@ -208,6 +290,7 @@ add_touch (CallsHistoryRow *self)
   g_signal_connect (gesture, "pressed", G_CALLBACK (on_long_pressed), self);
   gtk_widget_add_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (gesture));
 }
+#endif
 
 
 static void
@@ -243,9 +326,11 @@ calls_history_row_class_init (CallsHistoryRowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, button);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, context_menu);
 
+#ifndef HAVE_PRIEL
   gtk_widget_class_install_action (widget_class, "menu.popup", NULL, menu_popup_activated);
   gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Menu, 0, "menu.popup", NULL);
   gtk_widget_class_add_binding_action (widget_class, GDK_KEY_F10, GDK_SHIFT_MASK, "menu.popup", NULL);
+#endif
 }
 
 
@@ -292,6 +377,9 @@ update_call_action (CallsHistoryRow *self)
   gtk_actionable_set_action_name (GTK_ACTIONABLE (self->button), NULL);
   gtk_actionable_set_action_target_value (GTK_ACTIONABLE (self->button), value);
   gtk_actionable_set_action_name (GTK_ACTIONABLE (self->button), name);
+#ifdef HAVE_PRIEL
+  update_swipe_actions (self, name, value);
+#endif
 }
 
 
@@ -315,6 +403,9 @@ calls_history_row_set_group (CallsHistoryRow *self,
   g_binding_group_set_source (self->contact_bindings, NULL);
 
   if (!group) {
+#ifdef HAVE_PRIEL
+    update_swipe_actions (self, NULL, NULL);
+#endif
     return;
   }
 

@@ -19,6 +19,10 @@
 #include <call-ui.h>
 #include <glib/gstdio.h>
 
+#ifdef HAVE_PRIEL
+#include <priel.h>
+#endif
+
 static GtkApplication *app;
 
 
@@ -357,7 +361,11 @@ test_menu_keeps_call (void)
   GtkWidget *window = new_window (box, 360, 700);
   GtkWidget *row = find (box, CALLS_TYPE_HISTORY_ROW);
 
+#ifdef HAVE_PRIEL
+  priel_context_bin_popup (PRIEL_CONTEXT_BIN (find (row, PRIEL_TYPE_CONTEXT_BIN)));
+#else
   g_assert_true (gtk_widget_activate_action (row, "menu.popup", NULL));
+#endif
   /* no main loop in between: GDK warns about the frames of a popover in Xvfb */
   g_assert_nonnull (find (row, GTK_TYPE_POPOVER));
 
@@ -366,6 +374,70 @@ test_menu_keeps_call (void)
 
   gtk_window_destroy (GTK_WINDOW (window));
 }
+
+
+#ifdef HAVE_PRIEL
+static guint
+count_calls (GListStore *store,
+             const char *target)
+{
+  guint n = 0;
+
+  for (guint i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (store)); i++) {
+    g_autoptr (CallsCallRecord) record = g_list_model_get_item (G_LIST_MODEL (store), i);
+    g_autofree char *other = NULL;
+
+    g_object_get (record, "target", &other, NULL);
+    n += g_strcmp0 (other, target) == 0;
+  }
+
+  return n;
+}
+
+
+/* A swipe acts when its animation is over. Priel keeps the action until then, and so does this
+ * test, while a new call comes in and the list gives the row to somebody else */
+static void
+test_swipe_keeps_call (void)
+{
+  g_autoptr (GListStore) store = new_store ();
+  g_autoptr (CallsHistoryModel) model = calls_history_model_new (G_LIST_MODEL (store));
+  g_autoptr (CallsCallGroup) other = g_list_model_get_item (G_LIST_MODEL (model), 1);
+  g_autoptr (CallsCallRecord) record = new_record ("+493", TRUE, FALSE, 0, 0);
+  g_autoptr (PrielSwipeAction) call = NULL;
+  g_autoptr (PrielSwipeAction) delete = NULL;
+  GtkWidget *box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  GtkWidget *window = new_window (box, 360, 700);
+  GtkWidget *row = find (box, CALLS_TYPE_HISTORY_ROW);
+  PrielSwipeBin *swipe_bin = PRIEL_SWIPE_BIN (find (row, PRIEL_TYPE_SWIPE_BIN));
+  const char *target;
+
+  /* the first row: three calls of +491 */
+  call = g_object_ref (priel_swipe_bin_get_start_action (swipe_bin));
+  delete = g_object_ref (priel_swipe_bin_get_end_action (swipe_bin));
+
+  g_list_store_insert (store, 0, record);
+  spin (100);
+  calls_history_row_set_group (CALLS_HISTORY_ROW (row), other);
+
+  g_assert_cmpstr (priel_swipe_action_get_action_name (call), ==, "app.dial-tel");
+  g_variant_get_child (priel_swipe_action_get_action_target_value (call), 0, "&s", &target);
+  g_assert_cmpstr (target, ==, "+491");
+  g_variant_get_child (priel_swipe_action_get_action_target_value (priel_swipe_bin_get_start_action (swipe_bin)),
+                       0, "&s", &target);
+  g_assert_cmpstr (target, ==, "+492");
+
+  g_assert_true (gtk_widget_activate_action_variant (GTK_WIDGET (swipe_bin),
+                                                     priel_swipe_action_get_action_name (delete),
+                                                     priel_swipe_action_get_action_target_value (delete)));
+  gtk_widget_set_visible (window, FALSE);
+  g_assert_cmpuint (count_calls (store, "+491"), ==, 2);
+  g_assert_cmpuint (count_calls (store, "+492"), ==, 1);
+  g_assert_cmpuint (count_calls (store, "+493"), ==, 1);
+
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+#endif
 
 
 /* A tap on a row shows its calls, and each of them can be deleted */
@@ -481,6 +553,9 @@ main (int   argc,
   g_test_add_func ("/Calls/History/undo", test_undo);
   g_test_add_func ("/Calls/History/details", test_details);
   g_test_add_func ("/Calls/History/menu_keeps_call", test_menu_keeps_call);
+#ifdef HAVE_PRIEL
+  g_test_add_func ("/Calls/History/swipe_keeps_call", test_swipe_keeps_call);
+#endif
   g_test_add_data_func ("/Calls/DialPad/fits/small", GINT_TO_POINTER (FALSE), test_dial_pad_fits);
   g_test_add_data_func ("/Calls/DialPad/fits/large-text", GINT_TO_POINTER (TRUE), test_dial_pad_fits);
   g_test_add_func ("/Calls/RecordStore/delete_new_call", test_delete_new_call);
