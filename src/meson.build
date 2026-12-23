@@ -36,7 +36,7 @@ calls_deps = [
   dependency('gom-1.0'),
   dependency('gsound'),
   dependency('gtk4', version: '>= @0@'.format(gtk_version)),
-  dependency('libadwaita-1', version: '>= 1.6'),
+  dependency('libadwaita-1', version: '>= 1.7'),
   dependency('libcallaudio-0.1'),
   dependency('libebook-contacts-1.2'),
   dependency('libfeedback-0.0'),

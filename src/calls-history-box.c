@@ -39,6 +39,7 @@
 struct _CallsHistoryBox {
   AdwBin             parent_instance;
 
+  AdwToggleGroup    *filter;
   GtkStack          *stack;
   GtkListView       *list;
   GtkScrolledWindow *scrolled_window;
@@ -65,6 +66,13 @@ enum {
 static GParamSpec *props[PROP_LAST_PROP];
 
 
+static gboolean
+is_only_missed (CallsHistoryBox *self)
+{
+  return g_strcmp0 (adw_toggle_group_get_active_name (self->filter), "missed") == 0;
+}
+
+
 static void
 update_stack (CallsHistoryBox *self)
 {
@@ -75,7 +83,9 @@ update_stack (CallsHistoryBox *self)
     return;
 
   has_rows = g_list_model_get_n_items (G_LIST_MODEL (self->history)) > 0;
-  gtk_stack_set_visible_child_name (self->stack, has_rows ? "history" : "empty");
+  gtk_widget_set_visible (GTK_WIDGET (self->filter), has_rows || is_only_missed (self));
+  gtk_stack_set_visible_child_name (self->stack,
+                                    has_rows ? "history" : is_only_missed (self) ? "none-missed" : "empty");
 }
 
 
@@ -130,6 +140,18 @@ on_scrolled (CallsHistoryBox *self,
   else if (position + (1 + PAGES_LEFT) * page_size > gtk_adjustment_get_upper (adjustment) &&
            size < g_list_model_get_n_items (G_LIST_MODEL (self->history)))
     gtk_slice_list_model_set_size (self->slice, size + N_ROWS_MORE);
+}
+
+
+static void
+on_filter_changed (CallsHistoryBox *self)
+{
+  if (!self->history)
+    return;
+
+  gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (self->scrolled_window), 0);
+  calls_history_model_set_only_missed (self->history, is_only_missed (self));
+  update_stack (self);
 }
 
 
@@ -381,9 +403,11 @@ calls_history_box_class_init (CallsHistoryBoxClass *klass)
 
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/history-box.ui");
+  gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, filter);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, stack);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, list);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, scrolled_window);
+  gtk_widget_class_bind_template_callback (widget_class, on_filter_changed);
 }
 
 
