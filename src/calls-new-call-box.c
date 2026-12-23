@@ -24,6 +24,7 @@
 
 #define G_LOG_DOMAIN "CallsNewCallBox"
 
+#include "calls-dial-suggestions.h"
 #include "calls-account.h"
 #include "calls-main-window.h"
 #include "calls-manager.h"
@@ -51,6 +52,7 @@ struct _CallsNewCallBox {
   GtkListBox   *origin_list_box;
   AdwComboRow  *origin_list;
   CuiDialpad   *dialpad;
+  CallsDialSuggestions *suggestions;
   GtkEntry     *address_entry;
   AdwActionRow *result;
   GtkButton    *dial_result;
@@ -199,6 +201,13 @@ ussd_send_cb (GObject      *object,
 }
 
 static void
+number_changed_cb (CallsNewCallBox *self)
+{
+  calls_dial_suggestions_set_number (self->suggestions, cui_dialpad_get_number (self->dialpad));
+}
+
+
+static void
 dialpad_dialed_cb (CuiDialpad      *dialpad,
                    const char      *number,
                    CallsNewCallBox *self)
@@ -324,6 +333,7 @@ calls_new_call_box_init (CallsNewCallBox *self)
   GListModel *origins;
   GtkExpression *get_origin_name;
 
+  g_type_ensure (CALLS_TYPE_DIAL_SUGGESTIONS);
   gtk_widget_init_template (GTK_WIDGET (self));
 
   origins = calls_manager_get_origins (calls_manager_get_default ());
@@ -375,6 +385,8 @@ calls_new_call_box_class_init (CallsNewCallBoxClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsNewCallBox, origin_list_box);
   gtk_widget_class_bind_template_child (widget_class, CallsNewCallBox, origin_list);
   gtk_widget_class_bind_template_child (widget_class, CallsNewCallBox, dialpad);
+  gtk_widget_class_bind_template_child (widget_class, CallsNewCallBox, suggestions);
+  gtk_widget_class_bind_template_callback (widget_class, number_changed_cb);
   gtk_widget_class_bind_template_child (widget_class, CallsNewCallBox, address_entry);
   gtk_widget_class_bind_template_callback (widget_class, address_activate_cb);
   gtk_widget_class_bind_template_callback (widget_class, address_changed_cb);

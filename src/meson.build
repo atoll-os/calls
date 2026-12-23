@@ -101,6 +101,7 @@ calls_sources = files(
   'calls-contacts-provider.c',
   'calls-contacts-row.c',
   'calls-dbus-manager.c',
+  'calls-dial-suggestions.c',
   'calls-emergency-call-types.c',
   'calls-emergency-calls-manager.c',
   'calls-history-box.c',

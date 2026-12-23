@@ -124,6 +124,29 @@ test_dial_string (void)
 }
 
 
+static void
+test_dial_pad_matches (void)
+{
+  g_assert_true (calls_number_matches_digits ("+491713920008", "0171"));
+  g_assert_true (calls_number_matches_digits ("+491713920008", "+4917"));
+  g_assert_true (calls_number_matches_digits ("+49 171 39200-08", "0049171"));
+  g_assert_true (calls_number_matches_digits ("+491713920008", "008"));
+  g_assert_false (calls_number_matches_digits ("+491713920008", "0172"));
+  g_assert_false (calls_number_matches_digits ("+491713920008", "00"));
+  g_assert_false (calls_number_matches_digits ("+491713920008", "*17"));
+
+  g_assert_true (calls_name_matches_digits ("Hauke Hansen", "428"));
+  g_assert_true (calls_name_matches_digits ("Hauke Hansen", "4267"));
+  g_assert_true (calls_name_matches_digits ("Hauke Hansen", "4285342"));
+  g_assert_true (calls_name_matches_digits ("Ömer Öztürk", "6637"));
+  g_assert_true (calls_name_matches_digits ("Fenja Friedrichs-von-der-Mühlenbrook", "6845"));
+  g_assert_false (calls_name_matches_digits ("Hauke Hansen", "285"));
+  g_assert_false (calls_name_matches_digits ("Hauke Hansen", "4281"));
+  g_assert_false (calls_name_matches_digits ("Анна Берёза", "22"));
+  g_assert_false (calls_name_matches_digits ("", "22"));
+}
+
+
 int
 main (int   argc,
       char *argv[])
@@ -136,6 +159,7 @@ main (int   argc,
   g_test_add_func ("/Calls/util/null-or-empty-strings", (GTestFunc) test_null_empty_strings);
   g_test_add_func ("/Calls/util/dial_string", (GTestFunc) test_dial_string);
   g_test_add_func ("/Calls/util/ip_address_family", (GTestFunc) test_ip_address_family);
+  g_test_add_func ("/Calls/util/dial_pad_matches", test_dial_pad_matches);
 
   g_test_run ();
 }

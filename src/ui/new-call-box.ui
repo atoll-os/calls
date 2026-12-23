@@ -32,11 +32,16 @@
               </object>
             </child>
             <child>
-              <object class="CuiDialpad" id="dialpad">
+              <object class="CallsDialSuggestions" id="suggestions">
                 <property name="vexpand">True</property>
-                <property name="valign">end</property>
+                <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create"/>
+              </object>
+            </child>
+            <child>
+              <object class="CuiDialpad" id="dialpad">
                 <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create"/>
                 <signal name="dialed" handler="dialpad_dialed_cb"/>
+                <signal name="notify::number" handler="number_changed_cb" swapped="yes"/>
               </object>
             </child>
             <child>

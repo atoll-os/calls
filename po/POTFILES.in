@@ -9,6 +9,7 @@ src/calls-application.c
 src/calls-best-match.c
 src/calls-call-details.c
 src/calls-call-group.c
+src/calls-dial-suggestions.c
 src/calls-emergency-call-types.c
 src/calls-history-box.c
 src/calls-history-row.c
