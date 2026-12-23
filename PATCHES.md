@@ -11,6 +11,8 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | call-window: Give the window an app ID of its own | Atoll | the lock screen of Atoll's GNOME Shell shows this window, and only this one |
 | emergency-calls-manager: Dial every number that is listed | Atoll | the emergency button of the lock screen; not yet tested on a phone |
 | emergency-calls-manager: Always list 112 | Atoll | the lock screen offers what can be dialed, also with a SIM that lists odd numbers; not yet tested on a phone |
+| application: Dial numbers with invisible characters | Atoll | a contact whose number was copied with invisible text direction marks was shown and dialed without its "+"; not yet tested on a phone |
+| application: Say when a number cannot be dialed | Atoll | before, nothing happened |
 
 ## libcall-ui
 
