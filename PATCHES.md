@@ -34,6 +34,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | po: German for the history and the dial pad | Atoll | |
 | history: Swipe for a message, not a call | Atoll | a jerk of 30 px is a swipe for Priel, and nobody can take a call back ([priel#27](https://github.com/atoll-os/priel/issues/27)) |
 | history: Show the top from the first frame | Atoll | the list view hid the title of the first day until the second frame |
+| tests: Wait for the ringer, not for a time | Atoll | belongs to "Ring when the first of two calls is over" |
 
 ## libcall-ui
 
