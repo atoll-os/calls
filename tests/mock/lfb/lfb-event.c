@@ -12,6 +12,10 @@
 gboolean success = TRUE;
 guint interval_timeout_ms = 50;
 
+/* How often a feedback was triggered */
+guint lfb_mock_loud_count;
+guint lfb_mock_quiet_count;
+
 
 enum {
   PROP_0,
@@ -210,6 +214,9 @@ emit_ended (LfbEvent *self)
 {
   g_assert (LFB_IS_EVENT (self));
 
+  /* feedbackd says so when it was told to end a feedback */
+  self->end_reason = LFB_EVENT_END_REASON_EXPLICIT;
+
   g_signal_emit (self, signals[SIGNAL_FEEDBACK_ENDED], 0);
 
   return G_SOURCE_REMOVE;
@@ -228,13 +235,7 @@ on_mock_timeout (gpointer user_data)
   cancellable = g_task_get_cancellable (task);
 
   if (!g_cancellable_is_cancelled (cancellable)) {
-    LfbEvent *event = g_task_get_source_object (task);
-    LfbEventState state = GPOINTER_TO_INT (g_task_get_task_data (task));
-
     g_task_return_boolean (task, TRUE);
-
-    if (state == LFB_EVENT_STATE_ENDED)
-      g_idle_add (G_SOURCE_FUNC (emit_ended), event);
   }
 
   return G_SOURCE_REMOVE;
@@ -277,6 +278,11 @@ lfb_event_trigger_feedback_async (LfbEvent           *self,
   task = g_task_new (self, cancellable, callback, user_data);
   g_task_set_task_data (task, GINT_TO_POINTER (LFB_EVENT_STATE_RUNNING), NULL);
 
+  if (g_strcmp0 (self->profile, "quiet") == 0)
+    lfb_mock_quiet_count++;
+  else
+    lfb_mock_loud_count++;
+
   g_timeout_add (interval_timeout_ms, on_mock_timeout, task);
   g_idle_add (G_SOURCE_FUNC (on_check_task_cancelled), task);
 }
@@ -299,7 +305,8 @@ lfb_event_end_feedback_finish (LfbEvent     *self,
   g_return_val_if_fail (g_task_is_valid (res, self), FALSE);
 
   if (success)
-    g_idle_add (G_SOURCE_FUNC (emit_ended), self);
+    g_idle_add_full (G_PRIORITY_DEFAULT_IDLE, G_SOURCE_FUNC (emit_ended),
+                     g_object_ref (self), g_object_unref);
 
   return success;
 }
@@ -365,4 +372,11 @@ lfb_event_get_feedback_profile (LfbEvent *self)
   g_return_val_if_fail (LFB_IS_EVENT (self), NULL);
 
   return g_strdup (self->profile);
+}
+
+LfbEventEndReason
+lfb_event_get_end_reason (LfbEvent *self)
+{
+  g_return_val_if_fail (LFB_IS_EVENT (self), LFB_EVENT_END_REASON_NATURAL);
+  return self->end_reason;
 }

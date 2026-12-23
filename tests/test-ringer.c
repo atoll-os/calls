@@ -12,6 +12,8 @@
 #include "calls-ui-call-data.h"
 #include "mock-call.h"
 
+#include "mock/lfb/lfb-event.h"
+
 
 /* add or remove calls */
 
@@ -334,6 +336,67 @@ test_ringing_multiple_calls_with_restart (RingerFixture *fixture,
   g_assert_cmpint (calls_ringer_get_state (fixture->ringer), ==, CALLS_RING_STATE_INACTIVE);
 }
 
+/* The state it settles on: long enough for some answers of feedbackd */
+static void
+assert_settles (RingerFixture *fixture,
+                CallsRingState state)
+{
+  g_timeout_add (400, G_SOURCE_FUNC (g_main_loop_quit), fixture->loop);
+  g_main_loop_run (fixture->loop);
+  g_assert_cmpint (calls_ringer_get_state (fixture->ringer), ==, state);
+}
+
+
+/* Somebody who is on the phone has it at the ear: no ringtone, and only one when that call is over */
+static void
+test_ringing_call_waiting (RingerFixture *fixture,
+                           gconstpointer  user_data)
+{
+  guint loud = lfb_mock_loud_count;
+  guint quiet = lfb_mock_quiet_count;
+
+  calls_call_set_state (CALLS_CALL (fixture->call_one), CALLS_CALL_STATE_ACTIVE);
+  add_call (fixture->manager, fixture->ui_call_one);
+  calls_call_set_state (CALLS_CALL (fixture->call_two), CALLS_CALL_STATE_INCOMING);
+  add_call (fixture->manager, fixture->ui_call_two);
+  assert_settles (fixture, CALLS_RING_STATE_RINGING_SOFT);
+  g_assert_cmpuint (lfb_mock_loud_count, ==, loud);
+  g_assert_cmpuint (lfb_mock_quiet_count, ==, quiet + 1);
+
+  calls_call_set_state (CALLS_CALL (fixture->call_one), CALLS_CALL_STATE_HELD);
+  assert_settles (fixture, CALLS_RING_STATE_RINGING_SOFT);
+  g_assert_cmpuint (lfb_mock_loud_count, ==, loud);
+
+  calls_call_hang_up (CALLS_CALL (fixture->call_one));
+  assert_settles (fixture, CALLS_RING_STATE_RINGING);
+  g_assert_cmpuint (lfb_mock_loud_count, ==, loud + 1);
+
+  remove_call (fixture->manager, fixture->ui_call_one);
+  remove_call (fixture->manager, fixture->ui_call_two);
+  assert_settles (fixture, CALLS_RING_STATE_INACTIVE);
+}
+
+
+/* One of two that ring is answered before feedbackd said that it rings */
+static void
+test_ringing_answer_at_once (RingerFixture *fixture,
+                             gconstpointer  user_data)
+{
+  guint quiet = lfb_mock_quiet_count;
+
+  calls_call_set_state (CALLS_CALL (fixture->call_one), CALLS_CALL_STATE_INCOMING);
+  add_call (fixture->manager, fixture->ui_call_one);
+  calls_call_set_state (CALLS_CALL (fixture->call_two), CALLS_CALL_STATE_INCOMING);
+  add_call (fixture->manager, fixture->ui_call_two);
+  calls_call_answer (CALLS_CALL (fixture->call_one));
+  assert_settles (fixture, CALLS_RING_STATE_RINGING_SOFT);
+  g_assert_cmpuint (lfb_mock_quiet_count, ==, quiet + 1);
+
+  remove_call (fixture->manager, fixture->ui_call_one);
+  remove_call (fixture->manager, fixture->ui_call_two);
+  assert_settles (fixture, CALLS_RING_STATE_INACTIVE);
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -350,6 +413,11 @@ main (int   argc,
               setup_ringer, test_ringing_multiple_calls, tear_down_ringer);
   g_test_add ("/Calls/Ringer/multiple_call_restart", RingerFixture, NULL,
               setup_ringer, test_ringing_multiple_calls_with_restart, tear_down_ringer);
+
+  g_test_add ("/Calls/Ringer/call_waiting", RingerFixture, NULL,
+              setup_ringer, test_ringing_call_waiting, tear_down_ringer);
+  g_test_add ("/Calls/Ringer/answer_at_once", RingerFixture, NULL,
+              setup_ringer, test_ringing_answer_at_once, tear_down_ringer);
 
   return g_test_run ();
 }

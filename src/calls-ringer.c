@@ -50,8 +50,9 @@ struct _CallsRinger {
   GObject        parent_instance;
 
   GList         *calls;
-  LfbEvent      *ringing_event;
-  LfbEvent      *ringing_soft_event;
+  LfbEvent      *event;       /* what plays now, a new one each time */
+  CallsRingState event_state; /* the state while it plays */
+  gboolean       pending;     /* feedbackd has not answered yet */
 
   GCancellable  *cancel;
 
@@ -105,12 +106,32 @@ set_ring_state (CallsRinger   *self,
 
 
 static void
+on_feedback_ended (LfbEvent    *event,
+                   CallsRinger *self)
+{
+  g_debug ("Feedback ended");
+
+  g_signal_handlers_disconnect_by_data (event, self);
+  g_clear_object (&self->event);
+
+  /* When no feedback is available on the system (e.g. no vibration motor or LEDs)
+   * it will get ended immediately on triggering. Changing the target state will
+   * break loop that would otherwise occur. The same if somebody else ended it: when we do that,
+   * we do not listen any more. */
+  if (lfb_event_get_end_reason (event) == LFB_EVENT_END_REASON_NOT_FOUND ||
+      lfb_event_get_end_reason (event) == LFB_EVENT_END_REASON_EXPLICIT)
+    self->target_state = CALLS_RING_STATE_INACTIVE;
+
+  set_ring_state (self, CALLS_RING_STATE_INACTIVE);
+}
+
+
+static void
 on_event_triggered (LfbEvent     *event,
                     GAsyncResult *res,
                     CallsRinger  *self)
 {
   g_autoptr (GError) err = NULL;
-  CallsRingState state;
   gboolean ok;
 
   g_return_if_fail (LFB_IS_EVENT (event));
@@ -125,6 +146,8 @@ on_event_triggered (LfbEvent     *event,
     return;
   }
 
+  self->pending = FALSE;
+
   if (!ok) {
     if (g_error_matches (err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
       g_debug ("Feedback has been cancelled");
@@ -136,13 +159,10 @@ on_event_triggered (LfbEvent     *event,
     return;
   }
 
-
-  if (event == self->ringing_event)
-    state = CALLS_RING_STATE_RINGING;
-  else
-    state = CALLS_RING_STATE_RINGING_SOFT;
-
-  set_ring_state (self, state);
+  if (event == self->event)
+    set_ring_state (self, self->event_state);
+  else /* over already */
+    target_state_step (self);
 }
 
 
@@ -166,6 +186,8 @@ on_event_feedback_ended (LfbEvent     *event,
     return;
   }
 
+  self->pending = FALSE;
+
   if (!ok) {
     if (g_error_matches (err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
       g_debug ("Ending feedback has been cancelled");
@@ -174,71 +196,63 @@ on_event_feedback_ended (LfbEvent     *event,
                  lfb_event_get_event (event), err->message);
 
     set_ring_state (self, CALLS_RING_STATE_ERROR);
-  }
-}
-
-
-static void
-on_feedback_ended (LfbEvent    *event,
-                   CallsRinger *self)
-{
-  g_assert (LFB_IS_EVENT (event));
-
-  g_debug ("Feedback ended");
-
-  if (!CALLS_IS_RINGER (self)) {
-    g_warning ("Feedback stopped, but ringer is gone");
     return;
   }
-
-  /* When no feedback is available on the system (e.g. no vibration motor or LEDs)
-   * it will get ended immediately on triggering. Changing the target state will
-   * break loop that would otherwise occur. */
-  if (lfb_event_get_end_reason (event) == LFB_EVENT_END_REASON_NOT_FOUND ||
-      lfb_event_get_end_reason (event) == LFB_EVENT_END_REASON_EXPLICIT)
-    self->target_state = CALLS_RING_STATE_INACTIVE;
 
   set_ring_state (self, CALLS_RING_STATE_INACTIVE);
 }
 
 
 static LfbEvent *
-get_event_for_state (CallsRinger   *self,
-                     CallsRingState state)
+new_event (CallsRinger   *self,
+           CallsRingState state)
 {
-  switch (state) {
-  case CALLS_RING_STATE_RINGING:
-    return self->ringing_event;
-  case CALLS_RING_STATE_RINGING_SOFT:
-    return self->ringing_soft_event;
-  default:
-    g_assert_not_reached ();
+  LfbEvent *event = lfb_event_new ("phone-incoming-call");
+
+  if (state == CALLS_RING_STATE_RINGING_SOFT) {
+    /* Somebody is on the phone and has it at the ear: no sound, it only vibrates.
+     *
+     * FIXME change event once it's available in feedbackd,
+     * see https://source.puri.sm/Librem5/feedbackd/-/issues/37
+     */
+    lfb_event_set_timeout (event, 15);
+    lfb_event_set_feedback_profile (event, "quiet");
+  } else {
+    /* Let feedbackd do the loop */
+    lfb_event_set_timeout (event, 0);
   }
+
+  g_signal_connect (event, "feedback-ended", G_CALLBACK (on_feedback_ended), self);
+
+  return event;
 }
 
 
 static void
 target_state_step (CallsRinger *self)
 {
-  LfbEvent *event;
-
   g_assert (CALLS_IS_RINGER (self));
 
-  if (self->state == self->target_state ||
+  /* One thing at a time: the answer of feedbackd leads back here */
+  if (self->pending ||
+      self->state == self->target_state ||
       self->state == CALLS_RING_STATE_ERROR)
     return;
 
   g_clear_object (&self->cancel);
   self->cancel = g_cancellable_new ();
+  self->pending = TRUE;
 
   if (self->state == CALLS_RING_STATE_INACTIVE) {
-    event = get_event_for_state (self, self->target_state);
+    self->event = new_event (self, self->target_state);
+    self->event_state = self->target_state;
 
-    lfb_event_trigger_feedback_async (event,
+    lfb_event_trigger_feedback_async (self->event,
                                       self->cancel,
                                       (GAsyncReadyCallback) on_event_triggered,
                                       self);
   } else {
+    g_autoptr (LfbEvent) event = g_steal_pointer (&self->event);
     gboolean needs_restart =
       self->target_state == CALLS_RING_STATE_RINGING ||
       self->target_state == CALLS_RING_STATE_RINGING_SOFT;
@@ -246,8 +260,7 @@ target_state_step (CallsRinger *self)
     if (needs_restart)
       self->freeze_state_notify = TRUE;
 
-    event = get_event_for_state (self, self->state);
-
+    g_signal_handlers_disconnect_by_data (event, self);
     lfb_event_end_feedback_async (event,
                                   self->cancel,
                                   (GAsyncReadyCallback) on_event_feedback_ended,
@@ -384,26 +397,7 @@ calls_ringer_init (CallsRinger *self)
 {
   g_autoptr (GError) err = NULL;
 
-  if (lfb_init (APP_ID, &err)) {
-    self->ringing_event = lfb_event_new ("phone-incoming-call");
-    /* Let feedbackd do the loop */
-    lfb_event_set_timeout (self->ringing_event, 0);
-    g_signal_connect (self->ringing_event,
-                      "feedback-ended",
-                      G_CALLBACK (on_feedback_ended),
-                      self);
-
-    /* FIXME change event once it's available in feedbackd,
-     * see https://source.puri.sm/Librem5/feedbackd/-/issues/37
-     */
-    self->ringing_soft_event = lfb_event_new ("phone-incoming-call");
-    lfb_event_set_timeout (self->ringing_soft_event, 15);
-    lfb_event_set_feedback_profile (self->ringing_soft_event, "quiet");
-    g_signal_connect (self->ringing_soft_event,
-                      "feedback-ended",
-                      G_CALLBACK (on_feedback_ended),
-                      self);
-  } else {
+  if (!lfb_init (APP_ID, &err)) {
     g_warning ("Failed to init libfeedback: %s", err->message);
     set_ring_state (self, CALLS_RING_STATE_ERROR);
   }
@@ -476,8 +470,9 @@ finalize (GObject *object)
   if (lfb_is_initted ())
     lfb_uninit ();
 
-  g_clear_object (&self->ringing_event);
-  g_clear_object (&self->ringing_soft_event);
+  if (self->event)
+    g_signal_handlers_disconnect_by_data (self->event, self);
+  g_clear_object (&self->event);
 
   G_OBJECT_CLASS (calls_ringer_parent_class)->finalize (object);
 }
