@@ -61,6 +61,7 @@ typedef enum {
 /**
  * CallsCallClass:
  * @hang_up: Called to hang up a call.
+ * @set_hold: Called to put a call on hold, or to take it back. Only for calls that can be held.
  */
 struct _CallsCallClass {
   GObjectClass parent_class;
@@ -70,6 +71,8 @@ struct _CallsCallClass {
   void         (*hang_up)              (CallsCall *self);
   void         (*send_dtmf_tone)       (CallsCall *self,
                                         char       key);
+  void         (*set_hold)             (CallsCall *self,
+                                        gboolean   hold);
 };
 
 const char    *calls_call_get_id                 (CallsCall *self);
@@ -92,6 +95,9 @@ void           calls_call_hang_up                (CallsCall *self);
 gboolean       calls_call_can_dtmf               (CallsCall *self);
 void           calls_call_send_dtmf_tone         (CallsCall *self,
                                                   char       key);
+gboolean       calls_call_can_hold               (CallsCall *self);
+void           calls_call_set_hold               (CallsCall *self,
+                                                  gboolean   hold);
 gboolean       calls_call_get_we_hung_up         (CallsCall *self);
 
 gboolean       calls_call_state_parse_nick (CallsCallState *state,

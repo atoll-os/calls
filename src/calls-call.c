@@ -588,6 +588,38 @@ calls_call_send_dtmf_tone (CallsCall *self,
   CALLS_CALL_GET_CLASS (self)->send_dtmf_tone (self, key);
 }
 
+/**
+ * calls_call_can_hold:
+ * @self: a #CallsCall
+ *
+ * Returns: %TRUE if this call can be put on hold, %FALSE otherwise
+ */
+gboolean
+calls_call_can_hold (CallsCall *self)
+{
+  g_return_val_if_fail (CALLS_IS_CALL (self), FALSE);
+
+  return CALLS_CALL_GET_CLASS (self)->set_hold != NULL;
+}
+
+/**
+ * calls_call_set_hold:
+ * @self: a #CallsCall
+ * @hold: whether the call should be on hold
+ *
+ * Put the call on hold, or take it back. Another call that is active gets
+ * held when this one is taken back.
+ */
+void
+calls_call_set_hold (CallsCall *self,
+                     gboolean   hold)
+{
+  g_return_if_fail (CALLS_IS_CALL (self));
+  g_return_if_fail (calls_call_can_hold (self));
+
+  CALLS_CALL_GET_CLASS (self)->set_hold (self, hold);
+}
+
 gboolean
 calls_call_state_parse_nick (CallsCallState *state,
                              const char     *nick)
