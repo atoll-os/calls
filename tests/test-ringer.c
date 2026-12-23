@@ -337,7 +337,7 @@ test_ringing_multiple_calls_with_restart (RingerFixture *fixture,
 }
 
 static gboolean
-on_deadline (gpointer data)
+on_timeout (gpointer data)
 {
   *(gboolean *) data = TRUE;
   return G_SOURCE_REMOVE;
@@ -351,15 +351,17 @@ assert_settles (RingerFixture *fixture,
                 CallsRingState state)
 {
   gboolean late = FALSE;
-  guint deadline = g_timeout_add_seconds (20, on_deadline, &late);
+  gboolean done = FALSE;
+  guint deadline = g_timeout_add_seconds (20, on_timeout, &late);
 
   while (!late && calls_ringer_get_state (fixture->ringer) != state)
     g_main_context_iteration (NULL, TRUE);
   if (!late)
     g_source_remove (deadline);
 
-  g_timeout_add (400, G_SOURCE_FUNC (g_main_loop_quit), fixture->loop);
-  g_main_loop_run (fixture->loop);
+  g_timeout_add (400, on_timeout, &done);
+  while (!done)
+    g_main_context_iteration (NULL, TRUE);
   g_assert_cmpint (calls_ringer_get_state (fixture->ringer), ==, state);
 }
 
