@@ -47,7 +47,8 @@ keypad > grid > button, .dial-button, .delete-button .rounded-button {
 }
 
 .missed .name,
-.missed .kind {
+.missed .kind,
+row.missed .title {
   color: var(--error-color);
 }
 

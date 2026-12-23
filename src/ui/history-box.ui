@@ -60,6 +60,8 @@
                       <object class="AdwClampScrollable">
                         <property name="child">
                           <object class="GtkListView" id="list">
+                            <property name="single-click-activate">True</property>
+                            <signal name="activate" handler="on_row_activated" swapped="yes"/>
                             <accessibility>
                               <property name="label" translatable="yes">Recent calls</property>
                             </accessibility>

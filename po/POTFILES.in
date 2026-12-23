@@ -7,6 +7,7 @@ src/calls-account.c
 src/calls-account-overview.c
 src/calls-application.c
 src/calls-best-match.c
+src/calls-call-details.c
 src/calls-call-group.c
 src/calls-emergency-call-types.c
 src/calls-history-box.c
@@ -14,6 +15,7 @@ src/calls-history-row.c
 src/calls-main-window.c
 src/calls-notifier.c
 src/ui/account-overview.ui
+src/ui/call-details.ui
 src/ui/history-row.ui
 src/calls-other-call-row.c
 src/calls-ui-call-data.c

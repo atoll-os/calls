@@ -24,6 +24,7 @@
  */
 #define G_LOG_DOMAIN "CallsHistoryBox"
 
+#include "calls-call-details.h"
 #include "calls-history-box.h"
 #include "calls-history-model.h"
 #include "calls-history-row.h"
@@ -243,6 +244,29 @@ on_delete_group (CallsHistoryBox *self,
     g_ptr_array_add (records, g_object_ref (calls_call_group_get_record (group, i)));
 
   delete_with_undo (self, records);
+}
+
+
+static void
+on_delete_record (CallsHistoryBox *self,
+                  CallsCallRecord *record)
+{
+  g_autoptr (GPtrArray) records = g_ptr_array_new_with_free_func (g_object_unref);
+
+  g_ptr_array_add (records, g_object_ref (record));
+  delete_with_undo (self, records);
+}
+
+
+static void
+on_row_activated (CallsHistoryBox *self,
+                  guint            position)
+{
+  g_autoptr (CallsCallGroup) group = g_list_model_get_item (G_LIST_MODEL (self->history), position);
+  AdwDialog *details = calls_call_details_new (group);
+
+  g_signal_connect_object (details, "delete", G_CALLBACK (on_delete_record), self, G_CONNECT_SWAPPED);
+  adw_dialog_present (details, GTK_WIDGET (self));
 }
 
 
@@ -499,6 +523,7 @@ calls_history_box_class_init (CallsHistoryBoxClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, list);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryBox, scrolled_window);
   gtk_widget_class_bind_template_callback (widget_class, on_filter_changed);
+  gtk_widget_class_bind_template_callback (widget_class, on_row_activated);
 }
 
 

@@ -343,6 +343,29 @@ test_undo (void)
 }
 
 
+/* A tap on a row shows its calls, and each of them can be deleted */
+static void
+test_details (void)
+{
+  g_autoptr (GListStore) store = new_store ();
+  GtkWidget *box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  GtkWidget *window = new_window (box, 360, 700);
+  GtkWidget *list = find (box, GTK_TYPE_LIST_VIEW);
+  AdwDialog *dialog;
+
+  g_signal_emit_by_name (list, "activate", 0);
+  spin (300);
+  dialog = adw_application_window_get_visible_dialog (ADW_APPLICATION_WINDOW (window));
+  g_assert_nonnull (dialog);
+  g_signal_emit_by_name (find_button (GTK_WIDGET (dialog), "Delete Call"), "clicked");
+  adw_dialog_force_close (dialog);
+  gtk_widget_set_visible (window, FALSE);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 5);
+
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
 /* A call that was deleted from the history stays away, also when it was made since the start */
 static void
 test_delete_new_call (void)
@@ -401,6 +424,7 @@ main (int   argc,
   g_test_add_func ("/Calls/History/new_call", test_new_call);
   g_test_add_func ("/Calls/History/long", test_long);
   g_test_add_func ("/Calls/History/undo", test_undo);
+  g_test_add_func ("/Calls/History/details", test_details);
   g_test_add_func ("/Calls/RecordStore/delete_new_call", test_delete_new_call);
 
   ret = g_test_run ();

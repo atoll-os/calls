@@ -37,6 +37,7 @@
       <xi:include href="xml/calls-account-row.xml"/>
       <xi:include href="xml/calls-best-match.xml"/>
       <xi:include href="xml/calls-call-record.xml"/>
+      <xi:include href="xml/calls-call-details.xml"/>
       <xi:include href="xml/calls-call-group.xml"/>
       <xi:include href="xml/calls-other-call-row.xml"/>
       <xi:include href="xml/calls-call-window.xml"/>
