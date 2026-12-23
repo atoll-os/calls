@@ -18,6 +18,9 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | mm: Hold calls, and answer a second one | Atoll | a second call rings instead of being hung up; not tested with a modem |
 | call-window: Make it fit a phone | Atoll | hang up is visible at every size of the window (`tests/test-call-window.c`); needs libcall-ui's call display; not yet tested on a phone |
 | main-window: Lead back to the call | Atoll | |
+| ringer: Ring when the first of two calls is over | Atoll | during a call a second one only vibrates, and rings when the first one is over; tried with feedbackd, not on a phone |
+| call-window: Stay on the lock screen | Atoll | closing it there left a black screen; tried with Atoll's GNOME Shell without a phone |
+| subprojects: Whole words on the answer buttons | Atoll | |
 | po: German for the new call window | Atoll | |
 
 ## libcall-ui
