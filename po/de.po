@@ -573,6 +573,50 @@ msgstr "Für Telefonanrufe verwenden"
 msgid "Automatically Connect"
 msgstr "Automatisch verbinden"
 
+#: src/calls-other-call-row.c:53
+msgid "Switch"
+msgstr "Wechseln"
+
+#: src/calls-other-call-row.c:55
+msgid "Show"
+msgstr "Zeigen"
+
+#: src/ui/main-window.ui:41
+msgid "Call in progress"
+msgstr "Laufender Anruf"
+
+#: src/ui/main-window.ui:42
+msgid "Back to Call"
+msgstr "Zum Anruf"
+
+#: plugins/provider/mm/calls-mm-call.c:253 plugins/provider/mm/calls-mm-call.c:276
+msgid "Could not answer the call"
+msgstr "Der Anruf konnte nicht angenommen werden"
+
+#: plugins/provider/mm/calls-mm-call.c:254
+msgid "Could not hang up. Try again."
+msgstr "Auflegen hat nicht geklappt. Bitte noch einmal versuchen."
+
+#: plugins/provider/mm/calls-mm-call.c:255
+msgid "Could not place the call"
+msgstr "Der Anruf konnte nicht gestartet werden"
+
+#: plugins/provider/mm/calls-mm-call.c:277
+msgid "Could not hold or switch the call"
+msgstr "Halten oder Wechseln hat nicht geklappt"
+
+#: plugins/provider/mm/calls-mm-call.c:340
+msgid "Could not send the tone"
+msgstr "Der Ton konnte nicht gesendet werden"
+
+#: src/calls-ui-call-data.c:275
+msgid "Answer or decline the other call first"
+msgstr "Bitte zuerst den anderen Anruf annehmen oder ablehnen"
+
+#: src/calls-other-call-row.c:44
+msgid "Unknown"
+msgstr "Unbekannt"
+
 #~ msgid "Whether to present the main window on startup"
 #~ msgstr "Legt fest, ob beim Start das Hauptfenster angezeigt werden soll"
 
