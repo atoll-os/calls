@@ -250,8 +250,17 @@ call_number (CallsApplication *self,
   g_autofree char *dial_string = calls_number_get_dial_string (number);
 
   if (!dial_string) {
+    g_autofree char *clean = calls_number_clean (number);
+    g_autofree char *msg = g_strdup_printf (_("“%s” is not a phone number that can be dialed"), clean);
+
     g_warning ("Dial number `%s' is not a valid dial string",
                number);
+    /* the window shows the message */
+    start_proper (self);
+    gtk_window_present (GTK_WINDOW (self->main_window));
+    calls_message_source_emit_message (CALLS_MESSAGE_SOURCE (calls_manager_get_default ()),
+                                       msg,
+                                       GTK_MESSAGE_WARNING);
     return;
   }
 

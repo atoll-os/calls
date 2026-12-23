@@ -226,6 +226,11 @@ msgstr "Neues Konto hinzufügen"
 msgid "VoIP Accounts"
 msgstr "VoIP-Konten"
 
+#: src/calls-application.c:265
+#, c-format
+msgid "“%s” is not a phone number that can be dialed"
+msgstr "»%s« ist keine Telefonnummer, die gewählt werden kann"
+
 #: src/calls-application.c:362
 #, c-format
 msgid "Tried dialing invalid tel URI `%s'"
