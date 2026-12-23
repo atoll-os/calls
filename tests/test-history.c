@@ -11,6 +11,7 @@
 #include "calls-history-model.h"
 #include "calls-history-row.h"
 #include "calls-manager.h"
+#include "calls-new-call-box.h"
 #include "calls-plugin-manager.h"
 #include "calls-record-store.h"
 
@@ -366,6 +367,36 @@ test_details (void)
 }
 
 
+/* The whole dial pad is on the screen of a small phone, and with large text on a usual one. The
+ * height is what the header bar and the tabs of the main window leave. */
+static void
+test_dial_pad_fits (gconstpointer data)
+{
+  gboolean large = GPOINTER_TO_INT (data);
+  GtkSettings *settings = gtk_settings_get_default ();
+  GtkWidget *box, *window, *button;
+  graphene_rect_t bounds;
+  int dpi;
+
+  g_object_get (settings, "gtk-xft-dpi", &dpi, NULL);
+  if (large)
+    g_object_set (settings, "gtk-xft-dpi", 3 * 96 * 1024 / 2, NULL);
+
+  box = g_object_new (CALLS_TYPE_NEW_CALL_BOX, NULL);
+  window = new_window (box, 360, large ? 668 : 492);
+  button = find (box, CUI_TYPE_DIALPAD);
+  g_assert_nonnull (button);
+  g_assert_true (gtk_widget_compute_bounds (button, box, &bounds));
+  g_assert_cmpfloat (bounds.origin.y, >=, 0);
+  g_assert_cmpfloat (bounds.origin.y + bounds.size.height, <=, gtk_widget_get_height (box));
+  /* and at the bottom of it, where the thumb is */
+  g_assert_cmpfloat (bounds.origin.y + bounds.size.height, >, gtk_widget_get_height (box) - 24);
+
+  gtk_window_destroy (GTK_WINDOW (window));
+  g_object_set (settings, "gtk-xft-dpi", dpi, NULL);
+}
+
+
 /* A call that was deleted from the history stays away, also when it was made since the start */
 static void
 test_delete_new_call (void)
@@ -425,6 +456,8 @@ main (int   argc,
   g_test_add_func ("/Calls/History/long", test_long);
   g_test_add_func ("/Calls/History/undo", test_undo);
   g_test_add_func ("/Calls/History/details", test_details);
+  g_test_add_data_func ("/Calls/DialPad/fits/small", GINT_TO_POINTER (FALSE), test_dial_pad_fits);
+  g_test_add_data_func ("/Calls/DialPad/fits/large-text", GINT_TO_POINTER (TRUE), test_dial_pad_fits);
   g_test_add_func ("/Calls/RecordStore/delete_new_call", test_delete_new_call);
 
   ret = g_test_run ();
