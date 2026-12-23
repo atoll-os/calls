@@ -273,6 +273,52 @@ new_window (GtkWidget *content,
 }
 
 
+static void
+on_after_paint (GdkFrameClock *clock,
+                GtkAdjustment *adjustment)
+{
+  /* the list has its size */
+  if (gtk_adjustment_get_upper (adjustment) > 0)
+    g_assert_cmpfloat (gtk_adjustment_get_value (adjustment), <=, 0);
+}
+
+
+/* The title of the first day is there in every frame, from the first one on, and so is a new call */
+static void
+test_top (void)
+{
+  g_autoptr (GListStore) store = g_list_store_new (CALLS_TYPE_CALL_RECORD);
+  g_autoptr (CallsCallRecord) record = NULL;
+  GtkWidget *box, *window;
+  GtkAdjustment *adjustment;
+  GdkFrameClock *clock;
+
+  for (int i = 0; i < 100; i++) {
+    g_autofree char *target = g_strdup_printf ("+49%d", i);
+
+    add (store, target, TRUE, TRUE, i / 10, i % 10);
+  }
+
+  box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  window = adw_application_window_new (app);
+  adw_application_window_set_content (ADW_APPLICATION_WINDOW (window), box);
+  gtk_window_set_default_size (GTK_WINDOW (window), 360, 700);
+  gtk_window_present (GTK_WINDOW (window));
+  adjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (find (box, GTK_TYPE_SCROLLED_WINDOW)));
+  clock = gtk_widget_get_frame_clock (window);
+  g_signal_connect (clock, "after-paint", G_CALLBACK (on_after_paint), adjustment);
+  spin (300);
+  g_assert_cmpfloat (gtk_adjustment_get_upper (adjustment), >, 700);
+
+  record = new_record ("+48", TRUE, TRUE, 0, 0);
+  g_list_store_insert (store, 0, record);
+  spin (300);
+
+  g_signal_handlers_disconnect_by_func (clock, on_after_paint, adjustment);
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
 /* A long history must not cost anything at the start, and is there when it is scrolled to */
 static void
 test_long (void)
@@ -643,6 +689,7 @@ main (int   argc,
 
   g_test_add_func ("/Calls/History/groups", test_groups);
   g_test_add_func ("/Calls/History/new_call", test_new_call);
+  g_test_add_func ("/Calls/History/top", test_top);
   g_test_add_func ("/Calls/History/long", test_long);
   g_test_add_func ("/Calls/History/undo", test_undo);
   g_test_add_func ("/Calls/History/details", test_details);

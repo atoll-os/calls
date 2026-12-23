@@ -93,6 +93,13 @@ update_stack (CallsHistoryBox *self)
 }
 
 
+static void
+on_layout (CallsHistoryBox *self)
+{
+  gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (self->scrolled_window), 0);
+}
+
+
 static gboolean
 scroll_to_top (GtkWidget     *widget,
                GdkFrameClock *clock,
@@ -100,11 +107,16 @@ scroll_to_top (GtkWidget     *widget,
 {
   CallsHistoryBox *self = CALLS_HISTORY_BOX (user_data);
 
+  /* The list moves in the layout of the first frame. Back again before that is drawn: with a cold shader
+   * cache the next frame can be more than a second away */
+  if (self->to_top_frames == 0)
+    g_signal_connect_object (clock, "layout", G_CALLBACK (on_layout), self, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+
   gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (self->scrolled_window), 0);
-  /* the list moves in the layout of the first frame */
   if (++self->to_top_frames < 3)
     return G_SOURCE_CONTINUE;
 
+  g_signal_handlers_disconnect_by_func (clock, on_layout, self);
   self->to_top_id = 0;
   return G_SOURCE_REMOVE;
 }

@@ -33,6 +33,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | history: Swipe to call back or delete | Atoll | only with [Priel](https://github.com/atoll-os/priel) (meson option `priel`), which upstream does not have |
 | po: German for the history and the dial pad | Atoll | |
 | history: Swipe for a message, not a call | Atoll | a jerk of 30 px is a swipe for Priel, and nobody can take a call back ([priel#27](https://github.com/atoll-os/priel/issues/27)) |
+| history: Show the top from the first frame | Atoll | the list view hid the title of the first day until the second frame |
 
 ## libcall-ui
 
