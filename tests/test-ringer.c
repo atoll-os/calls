@@ -336,11 +336,28 @@ test_ringing_multiple_calls_with_restart (RingerFixture *fixture,
   g_assert_cmpint (calls_ringer_get_state (fixture->ringer), ==, CALLS_RING_STATE_INACTIVE);
 }
 
-/* The state it settles on: long enough for some answers of feedbackd */
+static gboolean
+on_deadline (gpointer data)
+{
+  *(gboolean *) data = TRUE;
+  return G_SOURCE_REMOVE;
+}
+
+
+/* The state it settles on. The answers of feedbackd are waited for, however slow the computer is, and
+ * then nothing may change any more */
 static void
 assert_settles (RingerFixture *fixture,
                 CallsRingState state)
 {
+  gboolean late = FALSE;
+  guint deadline = g_timeout_add_seconds (20, on_deadline, &late);
+
+  while (!late && calls_ringer_get_state (fixture->ringer) != state)
+    g_main_context_iteration (NULL, TRUE);
+  if (!late)
+    g_source_remove (deadline);
+
   g_timeout_add (400, G_SOURCE_FUNC (g_main_loop_quit), fixture->loop);
   g_main_loop_run (fixture->loop);
   g_assert_cmpint (calls_ringer_get_state (fixture->ringer), ==, state);
