@@ -14,6 +14,11 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | application: Dial numbers with invisible characters | Atoll | a contact whose number was copied with invisible text direction marks was shown and dialed without its "+"; not yet tested on a phone |
 | application: Say when a number cannot be dialed | Atoll | before, nothing happened |
 | in-app-notification: Show messages as plain text | Atoll | a message can hold a contact's name or the text of a `tel:` link from a web page |
+| call: Let a provider hold a call | Atoll | the interface, and the dummy provider |
+| mm: Hold calls, and answer a second one | Atoll | a second call rings instead of being hung up; not tested with a modem |
+| call-window: Make it fit a phone | Atoll | hang up is visible at every size of the window (`tests/test-call-window.c`); needs libcall-ui's call display; not yet tested on a phone |
+| main-window: Lead back to the call | Atoll | |
+| po: German for the new call window | Atoll | |
 
 ## libcall-ui
 
@@ -24,6 +29,12 @@ the loudspeaker, used where WirePlumber newer than 0.5.10 routes calls and libca
 `libwireplumber-0.5-dev`; callaudiod otherwise. Atoll's `build.sh` installs that package and checks
 that `gnome-calls` links it. After the loudspeaker it puts the old output back, unless
 a headset connected during the call or the user chose another one.
+
+The call display is in libcall-ui too: the toggles, the slider of an incoming call, the dial pad and the
+button that hangs up. `CALLS_TEST_SHOTS=DIR build/tests/call-window` writes pictures of all its states.
+
+What the call window cannot do: place a second call while there is one (`calls-mm-origin.c`, the first one
+would have to be on hold before), and join calls.
 
 Planned, taken as ideas from VibeOS's dialer (its code only up to the MIT-licensed `6f1972ca`):
 call recording with a voicemail button in the history, blocked numbers, tones while dialling,
