@@ -46,13 +46,6 @@ struct _CallsHistoryRow {
 
 G_DEFINE_TYPE (CallsHistoryRow, calls_history_row, ADW_TYPE_BIN)
 
-enum {
-  DELETE,
-  N_SIGNALS
-};
-static guint signals[N_SIGNALS];
-
-
 static void
 set_action_enabled (CallsHistoryRow *self,
                     const char      *name,
@@ -91,7 +84,9 @@ delete_activated (GSimpleAction *action,
 {
   CallsHistoryRow *self = CALLS_HISTORY_ROW (user_data);
 
-  g_signal_emit (self, signals[DELETE], 0, self->group);
+  g_autoptr (GVariant) ids = g_variant_ref_sink (calls_call_group_get_ids (self->group));
+
+  gtk_widget_activate_action_variant (GTK_WIDGET (self), "history.delete-calls", ids);
 }
 
 
@@ -144,6 +139,14 @@ static const GActionEntry entries[] =
 
 
 static void
+close_menu (CallsHistoryRow *self)
+{
+  if (self->popover)
+    gtk_popover_popdown (GTK_POPOVER (self->popover));
+}
+
+
+static void
 show_menu (CallsHistoryRow *self,
            double           x,
            double           y)
@@ -181,14 +184,12 @@ on_right_clicked (GtkGestureClick *gesture,
 }
 
 
-static gboolean
-on_menu_key (GtkWidget *widget,
-             GVariant  *args,
-             gpointer   user_data)
+static void
+menu_popup_activated (GtkWidget  *widget,
+                      const char *name,
+                      GVariant   *parameter)
 {
   show_menu (CALLS_HISTORY_ROW (widget), gtk_widget_get_width (widget) / 2.0, gtk_widget_get_height (widget) / 2.0);
-
-  return GDK_EVENT_STOP;
 }
 
 
@@ -232,14 +233,6 @@ calls_history_row_class_init (CallsHistoryRowClass *klass)
 
   object_class->dispose = calls_history_row_dispose;
 
-  /* The user wants to delete the calls of the group */
-  signals[DELETE] =
-    g_signal_new ("delete",
-                  G_TYPE_FROM_CLASS (klass),
-                  G_SIGNAL_RUN_LAST,
-                  0, NULL, NULL, NULL,
-                  G_TYPE_NONE, 1, CALLS_TYPE_CALL_GROUP);
-
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/history-row.ui");
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, content);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, avatar);
@@ -250,8 +243,9 @@ calls_history_row_class_init (CallsHistoryRowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, button);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, context_menu);
 
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_Menu, 0, on_menu_key, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_F10, GDK_SHIFT_MASK, on_menu_key, NULL);
+  gtk_widget_class_install_action (widget_class, "menu.popup", NULL, menu_popup_activated);
+  gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Menu, 0, "menu.popup", NULL);
+  gtk_widget_class_add_binding_action (widget_class, GDK_KEY_F10, GDK_SHIFT_MASK, "menu.popup", NULL);
 }
 
 
@@ -314,12 +308,15 @@ calls_history_row_set_group (CallsHistoryRow *self,
 
   g_return_if_fail (CALLS_IS_HISTORY_ROW (self));
 
-  g_set_object (&self->group, group);
+  /* the menu is about the call that it was opened for */
+  if (g_set_object (&self->group, group))
+    close_menu (self);
   g_clear_object (&self->contact);
   g_binding_group_set_source (self->contact_bindings, NULL);
 
-  if (!group)
+  if (!group) {
     return;
+  }
 
   self->contact =
     calls_contacts_provider_lookup_id (calls_manager_get_contacts_provider (calls_manager_get_default ()),

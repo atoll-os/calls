@@ -28,6 +28,7 @@ CallsCallRecord *calls_call_group_get_record        (CallsCallGroup  *self,
 const char      *calls_call_group_get_target        (CallsCallGroup  *self);
 const char      *calls_call_group_get_protocol      (CallsCallGroup  *self);
 GDateTime       *calls_call_group_get_time          (CallsCallGroup  *self);
+GVariant        *calls_call_group_get_ids           (CallsCallGroup  *self);
 gboolean         calls_call_group_has_same_records  (CallsCallGroup  *self,
                                                      GPtrArray       *records);
 

@@ -234,17 +234,41 @@ delete_with_undo (CallsHistoryBox *self,
 }
 
 
+/* history.delete-calls: the target has the IDs of the records, because the rows may have moved since
+ * the user chose what to delete */
 static void
-on_delete_group (CallsHistoryBox *self,
-                 CallsCallGroup  *group)
+delete_calls_activated (GSimpleAction *action,
+                        GVariant      *parameter,
+                        gpointer       user_data)
 {
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (user_data);
   g_autoptr (GPtrArray) records = g_ptr_array_new_with_free_func (g_object_unref);
+  guint n = g_list_model_get_n_items (self->model);
+  gsize n_ids;
+  const guint *ids = g_variant_get_fixed_array (parameter, &n_ids, sizeof (guint));
 
-  for (guint i = 0; i < calls_call_group_get_n_records (group); i++)
-    g_ptr_array_add (records, g_object_ref (calls_call_group_get_record (group, i)));
+  for (guint i = 0; i < n && records->len < n_ids; i++) {
+    g_autoptr (CallsCallRecord) record = g_list_model_get_item (self->model, i);
+    guint id;
 
-  delete_with_undo (self, records);
+    g_object_get (record, "id", &id, NULL);
+    for (gsize j = 0; j < n_ids; j++) {
+      if (ids[j] == id) {
+        g_ptr_array_add (records, g_object_ref (record));
+        break;
+      }
+    }
+  }
+
+  if (records->len > 0)
+    delete_with_undo (self, records);
 }
+
+
+static const GActionEntry entries[] =
+{
+  { "delete-calls", delete_calls_activated, "au" },
+};
 
 
 static void
@@ -275,10 +299,7 @@ on_setup_row (GtkSignalListItemFactory *factory,
               GtkListItem              *item,
               CallsHistoryBox          *self)
 {
-  GtkWidget *row = calls_history_row_new ();
-
-  g_signal_connect_object (row, "delete", G_CALLBACK (on_delete_group), self, G_CONNECT_SWAPPED);
-  gtk_list_item_set_child (item, row);
+  gtk_list_item_set_child (item, calls_history_row_new ());
 }
 
 
@@ -532,10 +553,14 @@ calls_history_box_init (CallsHistoryBox *self)
 {
   g_autoptr (GtkListItemFactory) rows = gtk_signal_list_item_factory_new ();
   g_autoptr (GtkListItemFactory) headers = gtk_signal_list_item_factory_new ();
+  g_autoptr (GSimpleActionGroup) actions = g_simple_action_group_new ();
 
   self->deleted = g_ptr_array_new_with_free_func (g_object_unref);
 
   gtk_widget_init_template (GTK_WIDGET (self));
+
+  g_action_map_add_action_entries (G_ACTION_MAP (actions), entries, G_N_ELEMENTS (entries), self);
+  gtk_widget_insert_action_group (GTK_WIDGET (self), "history", G_ACTION_GROUP (actions));
 
   g_signal_connect_object (rows, "setup", G_CALLBACK (on_setup_row), self, 0);
   g_signal_connect_object (rows, "bind", G_CALLBACK (on_bind_row), self, 0);

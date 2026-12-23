@@ -199,6 +199,26 @@ calls_call_group_get_time (CallsCallGroup *self)
 }
 
 
+/* Returns: (transfer floating): the IDs of the records in the database, "au" */
+GVariant *
+calls_call_group_get_ids (CallsCallGroup *self)
+{
+  GVariantBuilder builder;
+
+  g_return_val_if_fail (CALLS_IS_CALL_GROUP (self), NULL);
+
+  g_variant_builder_init (&builder, G_VARIANT_TYPE ("au"));
+  for (guint i = 0; i < self->records->len; i++) {
+    guint id;
+
+    g_object_get (g_ptr_array_index (self->records, i), "id", &id, NULL);
+    g_variant_builder_add (&builder, "u", id);
+  }
+
+  return g_variant_builder_end (&builder);
+}
+
+
 gboolean
 calls_call_group_has_same_records (CallsCallGroup *self,
                                    GPtrArray      *records)

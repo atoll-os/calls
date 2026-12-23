@@ -57,8 +57,10 @@ new_record (const char *target,
   g_autoptr (GDateTime) day = g_date_time_add_days (noon, -days);
   g_autoptr (GDateTime) start = g_date_time_add_minutes (day, -minutes);
   g_autoptr (GDateTime) end = g_date_time_add_seconds (start, 30);
+  static guint last_id = 0;
 
   return g_object_new (CALLS_TYPE_CALL_RECORD,
+                       "id", ++last_id,
                        "target", target,
                        "inbound", inbound,
                        "protocol", "tel",
@@ -344,6 +346,28 @@ test_undo (void)
 }
 
 
+/* The row belongs to another call while its menu is open: that call must not be deleted instead */
+static void
+test_menu_keeps_call (void)
+{
+  g_autoptr (GListStore) store = new_store ();
+  g_autoptr (CallsHistoryModel) model = calls_history_model_new (G_LIST_MODEL (store));
+  g_autoptr (CallsCallGroup) other = g_list_model_get_item (G_LIST_MODEL (model), 1);
+  GtkWidget *box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  GtkWidget *window = new_window (box, 360, 700);
+  GtkWidget *row = find (box, CALLS_TYPE_HISTORY_ROW);
+
+  g_assert_true (gtk_widget_activate_action (row, "menu.popup", NULL));
+  /* no main loop in between: GDK warns about the frames of a popover in Xvfb */
+  g_assert_nonnull (find (row, GTK_TYPE_POPOVER));
+
+  calls_history_row_set_group (CALLS_HISTORY_ROW (row), other);
+  g_assert_null (find (row, GTK_TYPE_POPOVER));
+
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
 /* A tap on a row shows its calls, and each of them can be deleted */
 static void
 test_details (void)
@@ -456,6 +480,7 @@ main (int   argc,
   g_test_add_func ("/Calls/History/long", test_long);
   g_test_add_func ("/Calls/History/undo", test_undo);
   g_test_add_func ("/Calls/History/details", test_details);
+  g_test_add_func ("/Calls/History/menu_keeps_call", test_menu_keeps_call);
   g_test_add_data_func ("/Calls/DialPad/fits/small", GINT_TO_POINTER (FALSE), test_dial_pad_fits);
   g_test_add_data_func ("/Calls/DialPad/fits/large-text", GINT_TO_POINTER (TRUE), test_dial_pad_fits);
   g_test_add_func ("/Calls/RecordStore/delete_new_call", test_delete_new_call);
