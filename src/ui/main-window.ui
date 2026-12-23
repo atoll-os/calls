@@ -37,6 +37,12 @@
               <object class="GtkBox">
                 <property name="orientation">vertical</property>
                 <child>
+                  <object class="AdwBanner" id="call_banner">
+                    <property name="title" translatable="yes">Call in progress</property>
+                    <property name="button-label" translatable="yes">Back to Call</property>
+                  </object>
+                </child>
+                <child>
                   <object class="AdwBanner" id="permanent_error_banner">
                   </object>
                 </child>

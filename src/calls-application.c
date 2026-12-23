@@ -624,6 +624,7 @@ start_proper (CallsApplication *self)
 
   self->call_window = calls_call_window_new (gtk_app);
   g_assert (self->call_window != NULL);
+  calls_main_window_set_call_window (self->main_window, GTK_WINDOW (self->call_window));
 
   g_signal_connect_object (self->call_window,
                            "notify::visible",

@@ -38,6 +38,8 @@ CallsMainWindow *calls_main_window_new                      (GtkApplication *app
 void             calls_main_window_dial                     (CallsMainWindow *self,
                                                              const gchar     *target);
 void             calls_main_window_show_accounts_overview   (CallsMainWindow *self);
+void             calls_main_window_set_call_window       (CallsMainWindow *self,
+                                                         GtkWindow       *call_window);
 
 G_END_DECLS
 

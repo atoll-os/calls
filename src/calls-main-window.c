@@ -54,6 +54,7 @@ struct _CallsMainWindow {
   AdwViewStack           *main_stack;
 
   AdwBanner              *permanent_error_banner;
+  AdwBanner              *call_banner;
 
   CallsAccountOverview   *account_overview;
   CallsNewCallBox        *new_call;
@@ -444,6 +445,7 @@ calls_main_window_class_init (CallsMainWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, toast_overlay);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, main_stack);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, permanent_error_banner);
+  gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, call_banner);
 
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, ussd_dialog);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, ussd_stack);
@@ -518,4 +520,28 @@ calls_main_window_show_accounts_overview (CallsMainWindow *self)
   }
 
   gtk_window_present (GTK_WINDOW (self->account_overview));
+}
+
+
+/**
+ * calls_main_window_set_call_window:
+ * @self: a #CallsMainWindow
+ * @call_window: the window that shows the calls
+ *
+ * As long as there is a call, the main window offers the way back to it.
+ */
+void
+calls_main_window_set_call_window (CallsMainWindow *self,
+                                   GtkWindow       *call_window)
+{
+  g_return_if_fail (CALLS_IS_MAIN_WINDOW (self));
+  g_return_if_fail (GTK_IS_WINDOW (call_window));
+
+  g_object_bind_property (call_window, "visible",
+                          self->call_banner, "revealed",
+                          G_BINDING_SYNC_CREATE);
+  g_signal_connect_object (self->call_banner, "button-clicked",
+                           G_CALLBACK (gtk_window_present),
+                           call_window,
+                           G_CONNECT_SWAPPED);
 }

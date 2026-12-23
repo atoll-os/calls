@@ -127,6 +127,7 @@ foreach c : [
   'hang_up_error',
   'close',
   'swap',
+  'back_to_call',
 ]
   test(
     'call-window-' + c.split('/')[-1],

@@ -14,6 +14,8 @@
 #include "calls-config.h"
 
 #include "calls-call-window.h"
+#include "calls-main-window.h"
+#include "calls-call-record.h"
 #include "calls-manager.h"
 #include "calls-message-source.h"
 #include "calls-plugin-manager.h"
@@ -515,6 +517,33 @@ test_close (void)
 }
 
 
+/* The main window leads back to a call, as long as there is one */
+static void
+test_back_to_call (void)
+{
+  g_autoptr (GListStore) records = g_list_store_new (CALLS_TYPE_CALL_RECORD);
+  GtkWidget *window = new_window ();
+  GtkWidget *main_window =
+    GTK_WIDGET (calls_main_window_new (app, G_LIST_MODEL (records)));
+  GtkWidget *banner;
+
+  calls_main_window_set_call_window (CALLS_MAIN_WINDOW (main_window), GTK_WINDOW (window));
+  gtk_window_present (GTK_WINDOW (main_window));
+  spin (200);
+  banner = gtk_widget_get_ancestor (find_label (main_window, "Call in progress"), ADW_TYPE_BANNER);
+  g_assert_false (adw_banner_get_revealed (ADW_BANNER (banner)));
+
+  calls_call_set_state (add_call (FALSE, "Annika Brandt"), CALLS_CALL_STATE_ACTIVE);
+  spin (200);
+  g_assert_true (adw_banner_get_revealed (ADW_BANNER (banner)));
+
+  end_calls ();
+  g_assert_false (adw_banner_get_revealed (ADW_BANNER (banner)));
+  gtk_window_destroy (GTK_WINDOW (main_window));
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
 /* Two calls: the one that is talked to is shown, and one click goes to the other */
 static void
 test_swap (void)
@@ -574,6 +603,9 @@ main (int   argc,
   gtk_init ();
 
   app = GTK_APPLICATION (adw_application_new ("org.gnome.Calls", G_APPLICATION_NON_UNIQUE));
+  /* The main window listens to this signal of CallsApplication */
+  g_signal_new ("main-window-closed", ADW_TYPE_APPLICATION, G_SIGNAL_RUN_FIRST,
+                0, NULL, NULL, NULL, G_TYPE_NONE, 0);
   g_assert_true (g_application_register (G_APPLICATION (app), NULL, &error));
   g_assert_no_error (error);
   cui_init (FALSE);
@@ -594,6 +626,7 @@ main (int   argc,
   g_test_add_func ("/Calls/CallWindow/hang_up_error", test_hang_up_error);
   g_test_add_func ("/Calls/CallWindow/close", test_close);
   g_test_add_func ("/Calls/CallWindow/swap", test_swap);
+  g_test_add_func ("/Calls/CallWindow/back_to_call", test_back_to_call);
 
   ret = g_test_run ();
 
