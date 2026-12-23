@@ -33,7 +33,11 @@ calls_in_app_notification_show (AdwToastOverlay *overlay, const gchar *message)
 
   g_return_if_fail (ADW_IS_TOAST_OVERLAY (overlay));
 
-  toast = adw_toast_new (message);
+  /* never markup: a message can hold a contact's name or the text of a tel: link */
+  toast = g_object_new (ADW_TYPE_TOAST,
+                        "use-markup", FALSE,
+                        "title", message,
+                        NULL);
   adw_toast_set_timeout (toast, DEFAULT_TIMEOUT_SECONDS);
   adw_toast_overlay_add_toast (overlay, toast);
 }

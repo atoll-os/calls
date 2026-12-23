@@ -54,6 +54,7 @@ tests = [
     {'extra_test_deps': [dbus_server]},
   ],
   ['emergency-call-types', ['test-emergency-call-types.c']],
+  ['in-app-notification', ['test-in-app-notification.c']],
   [
     'manager',
     ['test-manager.c'],
