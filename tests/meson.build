@@ -104,10 +104,53 @@ foreach t : tests
   test(t[0], exe, env: test_env, depends: test_deps)
 endforeach
 
+# One process per state of the call: they wait for frames and timeouts, so they run side by side
+call_window_exe = executable(
+  'call-window',
+  ['test-call-window.c', calls_resources],
+  c_args: test_cflags,
+  link_args: test_link_args,
+  pie: true,
+  link_with: [calls_vala, libcalls],
+  dependencies: calls_deps,
+  include_directories: [calls_includes, test_includes],
+)
+
+foreach c : [
+  'hang_up_visible/calling',
+  'hang_up_visible/active',
+  'hang_up_visible/keypad',
+  'hang_up_visible/incoming',
+  'hang_up_visible/second-incoming',
+  'hang_up_visible/second-active',
+  'hang_up_visible/failed',
+  'hang_up_error',
+  'close',
+  'swap',
+  'back_to_call',
+]
+  test(
+    'call-window-' + c.split('/')[-1],
+    call_window_exe,
+    args: ['-p', '/Calls/CallWindow/' + c],
+    env: test_env,
+    depends: [calls_plugins, plugins_test_depends],
+  )
+endforeach
+
 
 dbus_run_session = find_program('dbus-run-session')
 
 if dbus_run_session.found()
+  # with a lock screen of its own
+  test(
+    'call-window-locked',
+    dbus_run_session,
+    args: [call_window_exe.full_path(), '-p', '/Calls/CallWindow/locked'],
+    env: test_env,
+    depends: [call_window_exe, calls_plugins, plugins_test_depends],
+  )
+
   test_sources = ['test-application.c']
   t = executable(
     'application',

@@ -25,9 +25,11 @@
 #include "calls-ui-call-data.h"
 #include "calls-contacts-provider.h"
 #include "calls-manager.h"
+#include "calls-message-source.h"
 
 #include <cui-call.h>
 #include <cui-enums.h>
+#include <glib/gi18n.h>
 
 enum {
   PROP_0,
@@ -227,6 +229,57 @@ calls_ui_call_data_send_dtmf (CuiCall    *call_data,
   calls_call_send_dtmf_tone (self->call, *dtmf);
 }
 
+
+static gboolean
+calls_ui_call_data_get_can_hold (CuiCall *call_data)
+{
+  CallsUiCallData *self = (CallsUiCallData *) call_data;
+
+  g_return_val_if_fail (CALLS_IS_UI_CALL_DATA (self), FALSE);
+  g_return_val_if_fail (!!self->call, FALSE);
+
+  return calls_call_can_hold (self->call);
+}
+
+
+/* Whether another call of the same line rings */
+static gboolean
+is_other_ringing (CallsUiCallData *self)
+{
+  g_autoptr (GList) calls = calls_manager_get_calls (calls_manager_get_default ());
+
+  for (GList *l = calls; l; l = l->next) {
+    CallsUiCallData *other = l->data;
+
+    if (other != self && other->call &&
+        calls_call_get_state (other->call) == CALLS_CALL_STATE_INCOMING &&
+        g_strcmp0 (other->origin_id, self->origin_id) == 0)
+      return TRUE;
+  }
+
+  return FALSE;
+}
+
+
+static void
+calls_ui_call_data_set_hold (CuiCall *call_data,
+                             gboolean hold)
+{
+  CallsUiCallData *self = (CallsUiCallData *) call_data;
+
+  g_return_if_fail (CALLS_IS_UI_CALL_DATA (self));
+  g_return_if_fail (!!self->call);
+
+  /* the network has one operation for holding and for answering a second call: it would answer */
+  if (is_other_ringing (self)) {
+    cui_call_operation_failed (call_data, _("Answer or decline the other call first"));
+    return;
+  }
+
+  calls_call_set_hold (self->call, hold);
+}
+
+
 static void
 calls_ui_call_data_cui_call_interface_init (CuiCallInterface *iface)
 {
@@ -242,6 +295,8 @@ calls_ui_call_data_cui_call_interface_init (CuiCallInterface *iface)
   iface->accept = calls_ui_call_data_accept;
   iface->hang_up = calls_ui_call_data_hang_up;
   iface->send_dtmf = calls_ui_call_data_send_dtmf;
+  iface->get_can_hold = calls_ui_call_data_get_can_hold;
+  iface->set_hold = calls_ui_call_data_set_hold;
 }
 
 
@@ -342,6 +397,18 @@ on_notify_encrypted (CallsUiCallData *self)
 
 
 static void
+on_call_message (CallsUiCallData *self,
+                 const char      *message,
+                 GtkMessageType   message_type)
+{
+  g_assert (CALLS_IS_UI_CALL_DATA (self));
+
+  if (message_type == GTK_MESSAGE_ERROR)
+    cui_call_operation_failed (CUI_CALL (self), message);
+}
+
+
+static void
 set_call_data (CallsUiCallData *self,
                CallsCall       *call)
 {
@@ -363,6 +430,20 @@ set_call_data (CallsUiCallData *self,
                            G_CALLBACK (on_notify_encrypted),
                            self,
                            G_CONNECT_SWAPPED);
+
+  /* the network can tell the name of the caller after the call was added */
+  g_signal_connect_object (self->call,
+                           "notify::name",
+                           G_CALLBACK (on_notify_name),
+                           self,
+                           G_CONNECT_SWAPPED);
+
+  if (CALLS_IS_MESSAGE_SOURCE (self->call))
+    g_signal_connect_object (self->call,
+                             "message",
+                             G_CALLBACK (on_call_message),
+                             self,
+                             G_CONNECT_SWAPPED);
 
   on_notify_state (self);
 

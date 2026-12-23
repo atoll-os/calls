@@ -4,7 +4,7 @@
     <file preprocess="xml-stripblanks">account-overview.ui</file>
     <file preprocess="xml-stripblanks">account-row.ui</file>
     <file preprocess="xml-stripblanks">call-record-row.ui</file>
-    <file preprocess="xml-stripblanks">call-selector-item.ui</file>
+    <file preprocess="xml-stripblanks">other-call-row.ui</file>
     <file preprocess="xml-stripblanks">call-window.ui</file>
     <file preprocess="xml-stripblanks">contacts-box.ui</file>
     <file preprocess="xml-stripblanks">contacts-row.ui</file>

@@ -336,7 +336,7 @@ dial (CallsOrigin *origin,
 
   g_assert (self->voice != NULL);
 
-  /* FIXME: remove once add_call doesn't hang up secondary calls */
+  /* TODO: placing a second call needs the first one on hold before */
   if (g_hash_table_size (self->calls) >= 1)
     return;
 
@@ -472,7 +472,7 @@ add_call (CallsMMOrigin *self,
   CallsMMCall *call;
   char *path;
 
-  call = calls_mm_call_new (mm_call);
+  call = calls_mm_call_new (mm_call, self->voice);
 
   g_signal_connect (call, "notify::state",
                     G_CALLBACK (call_state_changed_cb),
@@ -490,12 +490,6 @@ add_call (CallsMMOrigin *self,
   }
 
   g_debug ("Call `%s' added", path);
-
-  /* FIXME: Hang up the call, since accepting a secondary call does not currently work.
-   * CallsMMCall[28822]: WARNING: Error accepting ModemManager call to `+4916XXXXXXXX': GDBus.Error:org.freedesktop.ModemManager1.Error.Core.Failed: This call was not ringing, cannot accept
-   */
-  if (g_hash_table_size (self->calls) > 1)
-    calls_call_hang_up (CALLS_CALL (call));
 }
 
 

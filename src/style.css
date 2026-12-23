@@ -28,3 +28,8 @@ keypad > grid > button, .dial-button, .delete-button .rounded-button {
 .no-background {
   background: none;
 }
+
+.other-call {
+  padding: 6px 12px;
+  border-radius: 12px;
+}

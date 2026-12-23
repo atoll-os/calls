@@ -53,5 +53,9 @@ gint        lfb_event_get_timeout (LfbEvent *self);
 void        lfb_event_set_feedback_profile (LfbEvent *self, const char *profile);
 char       *lfb_event_get_feedback_profile (LfbEvent *self);
 LfbEventState     lfb_event_get_state (LfbEvent *self);
+LfbEventEndReason lfb_event_get_end_reason (LfbEvent *self);
+
+extern guint lfb_mock_loud_count;
+extern guint lfb_mock_quiet_count;
 
 G_END_DECLS

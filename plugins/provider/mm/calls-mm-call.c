@@ -35,8 +35,11 @@
 
 struct _CallsMMCall {
   GObject parent_instance;
-  MMCall *mm_call;
-  char   *disconnect_reason;
+  MMCall       *mm_call;
+  MMModemVoice *voice;
+  /* rings while there is another call */
+  gboolean      waiting;
+  char         *disconnect_reason;
 };
 
 static void calls_mm_call_message_source_interface_init (CallsMessageSourceInterface *iface);
@@ -48,6 +51,7 @@ G_DEFINE_TYPE_WITH_CODE (CallsMMCall, calls_mm_call, CALLS_TYPE_CALL,
 enum {
   PROP_0,
   PROP_MM_CALL,
+  PROP_VOICE,
   PROP_LAST_PROP,
 };
 static GParamSpec *props[PROP_LAST_PROP];
@@ -179,6 +183,8 @@ state_changed_cb (CallsMMCall      *self,
   }
   g_assert_cmpint (reason_map_row->value, !=, -1);
 
+  self->waiting = new_state == MM_CALL_STATE_WAITING;
+
   g_debug ("MM call '%s' changed state to `%s': %s",
            mm_call_get_path (self->mm_call),
            state_str,
@@ -195,6 +201,7 @@ calls_mm_call_get_protocol (CallsCall *self)
 
 struct CallsMMOperationData {
   const char  *desc;
+  const char  *message; /* for the user */
   CallsMMCall *self;
   gboolean     (*finish_func) (MMCall *, GAsyncResult *, GError **);
 };
@@ -216,13 +223,14 @@ operation_cb (MMCall                      *mm_call,
                error->message,
                g_quark_to_string (error->domain),
                error->code);
-    CALLS_ERROR (data->self, error);
+    CALLS_EMIT_MESSAGE (data->self, gettext (data->message), GTK_MESSAGE_ERROR);
   }
 
+  g_object_unref (data->self);
   g_free (data);
 }
 
-#define DEFINE_OPERATION(op,name,desc_str)              \
+#define DEFINE_OPERATION(op,name,desc_str,message_str)  \
   static void                                           \
   name (CallsCall *call)                                \
   {                                                     \
@@ -231,7 +239,8 @@ operation_cb (MMCall                      *mm_call,
                                                         \
     data = g_new0 (struct CallsMMOperationData, 1);     \
     data->desc = desc_str;                              \
-    data->self = self;                                  \
+    data->message = message_str;                        \
+    data->self = g_object_ref (self);                   \
     data->finish_func = mm_call_##op##_finish;          \
                                                         \
     mm_call_##op                                        \
@@ -241,9 +250,82 @@ operation_cb (MMCall                      *mm_call,
        data);                                           \
   }
 
-DEFINE_OPERATION (accept, calls_mm_call_answer, "accepting");
-DEFINE_OPERATION (hangup, calls_mm_call_hang_up, "hanging up");
-DEFINE_OPERATION (start, calls_mm_call_start_call, "starting outgoing call");
+DEFINE_OPERATION (accept, accept_ringing, "accepting", N_("Could not answer the call"));
+DEFINE_OPERATION (hangup, calls_mm_call_hang_up, "hanging up", N_("Could not hang up. Try again."));
+DEFINE_OPERATION (start, calls_mm_call_start_call, "starting outgoing call", N_("Could not place the call"));
+
+
+struct CallsMMHoldData {
+  CallsMMCall *self;
+  gboolean     answer;
+};
+
+
+static void
+hold_and_accept_cb (MMModemVoice           *voice,
+                    GAsyncResult           *res,
+                    struct CallsMMHoldData *data)
+{
+  g_autoptr (GError) error = NULL;
+
+  if (!mm_modem_voice_hold_and_accept_finish (voice, res, &error)) {
+    g_warning ("Error switching between calls for MM call '%s': %s",
+               mm_call_get_path (data->self->mm_call),
+               error->message);
+    CALLS_EMIT_MESSAGE (data->self,
+                        data->answer ? _("Could not answer the call")
+                                     : _("Could not hold or switch the call"),
+                        GTK_MESSAGE_ERROR);
+  }
+
+  g_object_unref (data->self);
+  g_free (data);
+}
+
+
+/* The one operation of the network behind answering a second call, holding, and switching: it holds
+ * the active call, if there is one, and makes the waiting one active, or else the held one */
+static void
+hold_and_accept (CallsMMCall *self,
+                 gboolean     answer)
+{
+  struct CallsMMHoldData *data = g_new0 (struct CallsMMHoldData, 1);
+
+  data->self = g_object_ref (self);
+  data->answer = answer;
+
+  mm_modem_voice_hold_and_accept (self->voice,
+                                  NULL,
+                                  (GAsyncReadyCallback) hold_and_accept_cb,
+                                  data);
+}
+
+
+static void
+calls_mm_call_answer (CallsCall *call)
+{
+  CallsMMCall *self = CALLS_MM_CALL (call);
+
+  /* ModemManager accepts only a call that rings alone */
+  if (self->waiting)
+    hold_and_accept (self, TRUE);
+  else
+    accept_ringing (call);
+}
+
+
+static void
+calls_mm_call_set_hold (CallsCall *call,
+                        gboolean   hold)
+{
+  CallsCallState state = calls_call_get_state (call);
+
+  /* asked twice, the operation would undo itself */
+  if (state != (hold ? CALLS_CALL_STATE_ACTIVE : CALLS_CALL_STATE_HELD))
+    return;
+
+  hold_and_accept (CALLS_MM_CALL (call), FALSE);
+}
 
 
 static void
@@ -255,7 +337,8 @@ calls_mm_call_send_dtmf_tone (CallsCall *call, char key)
 
   data = g_new0 (struct CallsMMOperationData, 1);
   data->desc = "sending DTMF";
-  data->self = self;
+  data->message = N_("Could not send the tone");
+  data->self = g_object_ref (self);
   data->finish_func = mm_call_send_dtmf_finish;
 
   mm_call_send_dtmf
@@ -279,6 +362,10 @@ set_property (GObject      *object,
   case PROP_MM_CALL:
     g_set_object (&self->mm_call,
                   MM_CALL (g_value_get_object (value)));
+    break;
+
+  case PROP_VOICE:
+    g_set_object (&self->voice, g_value_get_object (value));
     break;
 
   default:
@@ -342,6 +429,7 @@ dispose (GObject *object)
   CallsMMCall *self = CALLS_MM_CALL (object);
 
   g_clear_object (&self->mm_call);
+  g_clear_object (&self->voice);
 
   G_OBJECT_CLASS (calls_mm_call_parent_class)->dispose (object);
 }
@@ -373,6 +461,7 @@ calls_mm_call_class_init (CallsMMCallClass *klass)
   call_class->answer = calls_mm_call_answer;
   call_class->hang_up = calls_mm_call_hang_up;
   call_class->send_dtmf_tone = calls_mm_call_send_dtmf_tone;
+  call_class->set_hold = calls_mm_call_set_hold;
 
   props[PROP_MM_CALL] = g_param_spec_object ("mm-call",
                                              "MM call",
@@ -380,6 +469,13 @@ calls_mm_call_class_init (CallsMMCallClass *klass)
                                              MM_TYPE_CALL,
                                              G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
   g_object_class_install_property (object_class, PROP_MM_CALL, props[PROP_MM_CALL]);
+
+  props[PROP_VOICE] = g_param_spec_object ("voice",
+                                           "Voice",
+                                           "A libmm-glib proxy object for the modem's voice interface",
+                                           MM_TYPE_MODEM_VOICE,
+                                           G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY);
+  g_object_class_install_property (object_class, PROP_VOICE, props[PROP_VOICE]);
 }
 
 
@@ -395,7 +491,8 @@ calls_mm_call_init (CallsMMCall *self)
 
 
 CallsMMCall *
-calls_mm_call_new (MMCall *mm_call)
+calls_mm_call_new (MMCall       *mm_call,
+                   MMModemVoice *voice)
 {
   gboolean inbound;
 
@@ -404,6 +501,7 @@ calls_mm_call_new (MMCall *mm_call)
   inbound = mm_call_get_direction (mm_call) == MM_CALL_DIRECTION_INCOMING;
   return g_object_new (CALLS_TYPE_MM_CALL,
                        "mm-call", mm_call,
+                       "voice", voice,
                        "inbound", inbound,
                        "call-type", CALLS_CALL_TYPE_CELLULAR,
                        NULL);

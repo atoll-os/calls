@@ -59,6 +59,14 @@ calls_dummy_call_hang_up (CallsCall *call)
 {
   g_return_if_fail (CALLS_IS_DUMMY_CALL (call));
 
+  /* For tests: a network that does not hang up, or does not even answer */
+  if (g_strcmp0 (g_getenv ("CALLS_DUMMY_HANG_UP"), "error") == 0) {
+    CALLS_EMIT_MESSAGE (call, "Could not hang up: no network", GTK_MESSAGE_ERROR);
+    return;
+  }
+  if (g_strcmp0 (g_getenv ("CALLS_DUMMY_HANG_UP"), "silent") == 0)
+    return;
+
   calls_call_set_state (call, CALLS_CALL_STATE_DISCONNECTED);
 }
 
@@ -67,6 +75,15 @@ calls_dummy_call_send_dtmf_tone (CallsCall *call,
                                  char       key)
 {
   g_debug ("Beep! (%c)", key);
+}
+
+static void
+calls_dummy_call_set_hold (CallsCall *call,
+                           gboolean   hold)
+{
+  g_return_if_fail (CALLS_IS_DUMMY_CALL (call));
+
+  calls_call_set_state (call, hold ? CALLS_CALL_STATE_HELD : CALLS_CALL_STATE_ACTIVE);
 }
 
 static gboolean
@@ -133,6 +150,7 @@ calls_dummy_call_class_init (CallsDummyCallClass *klass)
   call_class->answer = calls_dummy_call_answer;
   call_class->hang_up = calls_dummy_call_hang_up;
   call_class->send_dtmf_tone = calls_dummy_call_send_dtmf_tone;
+  call_class->set_hold = calls_dummy_call_set_hold;
 }
 
 static void

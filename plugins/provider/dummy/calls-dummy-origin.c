@@ -115,6 +115,13 @@ call_state_changed_cb (CallsCall        *call,
   g_assert (CALLS_IS_DUMMY_ORIGIN (self));
   g_assert (CALLS_IS_DUMMY_CALL (call));
 
+  /* like a network: only one call at a time can be active */
+  if (calls_call_get_state (call) == CALLS_CALL_STATE_ACTIVE) {
+    for (GList *l = self->calls; l; l = l->next)
+      if (l->data != call && calls_call_get_state (l->data) == CALLS_CALL_STATE_ACTIVE)
+        calls_call_set_state (l->data, CALLS_CALL_STATE_HELD);
+  }
+
   if (calls_call_get_state (call) != CALLS_CALL_STATE_DISCONNECTED)
     return;
 
