@@ -93,6 +93,13 @@ update_stack (CallsHistoryBox *self)
 }
 
 
+static void
+on_layout (CallsHistoryBox *self)
+{
+  gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (self->scrolled_window), 0);
+}
+
+
 static gboolean
 scroll_to_top (GtkWidget     *widget,
                GdkFrameClock *clock,
@@ -100,11 +107,16 @@ scroll_to_top (GtkWidget     *widget,
 {
   CallsHistoryBox *self = CALLS_HISTORY_BOX (user_data);
 
+  /* The list moves in the layout of the first frame. Back again before that is drawn: with a cold shader
+   * cache the next frame can be more than a second away */
+  if (self->to_top_frames == 0)
+    g_signal_connect_object (clock, "layout", G_CALLBACK (on_layout), self, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+
   gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (self->scrolled_window), 0);
-  /* the list moves in the layout of the first frame */
   if (++self->to_top_frames < 3)
     return G_SOURCE_CONTINUE;
 
+  g_signal_handlers_disconnect_by_func (clock, on_layout, self);
   self->to_top_id = 0;
   return G_SOURCE_REMOVE;
 }
@@ -265,9 +277,27 @@ delete_calls_activated (GSimpleAction *action,
 }
 
 
+/* history.new-sms: the target is the number, for the same reason */
+static void
+new_sms_activated (GSimpleAction *action,
+                   GVariant      *parameter,
+                   gpointer       user_data)
+{
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (user_data);
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GdkAppLaunchContext) context =
+    gdk_display_get_app_launch_context (gtk_widget_get_display (GTK_WIDGET (self)));
+  g_autofree char *uri = g_strdup_printf ("sms:%s", g_variant_get_string (parameter, NULL));
+
+  if (!g_app_info_launch_default_for_uri (uri, G_APP_LAUNCH_CONTEXT (context), &error))
+    g_warning ("Could not launch sms URI handler: %s", error->message);
+}
+
+
 static const GActionEntry entries[] =
 {
   { "delete-calls", delete_calls_activated, "au" },
+  { "new-sms", new_sms_activated, "s" },
 };
 
 
