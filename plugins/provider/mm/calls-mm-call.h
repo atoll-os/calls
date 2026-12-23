@@ -35,7 +35,8 @@ G_BEGIN_DECLS
 
 G_DECLARE_FINAL_TYPE (CallsMMCall, calls_mm_call, CALLS, MM_CALL, CallsCall)
 
-CallsMMCall *calls_mm_call_new                   (MMCall *mm_call);
+CallsMMCall *calls_mm_call_new                   (MMCall       *mm_call,
+                                                  MMModemVoice *voice);
 const char  *calls_mm_call_get_object_path       (CallsMMCall *call);
 const char  *calls_mm_call_get_disconnect_reason (CallsMMCall *call);
 
