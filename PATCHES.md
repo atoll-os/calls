@@ -13,6 +13,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | emergency-calls-manager: Always list 112 | Atoll | the lock screen offers what can be dialed, also with a SIM that lists odd numbers; not yet tested on a phone |
 | application: Dial numbers with invisible characters | Atoll | a contact whose number was copied with invisible text direction marks was shown and dialed without its "+"; not yet tested on a phone |
 | application: Say when a number cannot be dialed | Atoll | before, nothing happened |
+| in-app-notification: Show messages as plain text | Atoll | a message can hold a contact's name or the text of a `tel:` link from a web page |
 
 ## libcall-ui
 
