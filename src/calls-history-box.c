@@ -265,9 +265,27 @@ delete_calls_activated (GSimpleAction *action,
 }
 
 
+/* history.new-sms: the target is the number, for the same reason */
+static void
+new_sms_activated (GSimpleAction *action,
+                   GVariant      *parameter,
+                   gpointer       user_data)
+{
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (user_data);
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GdkAppLaunchContext) context =
+    gdk_display_get_app_launch_context (gtk_widget_get_display (GTK_WIDGET (self)));
+  g_autofree char *uri = g_strdup_printf ("sms:%s", g_variant_get_string (parameter, NULL));
+
+  if (!g_app_info_launch_default_for_uri (uri, G_APP_LAUNCH_CONTEXT (context), &error))
+    g_warning ("Could not launch sms URI handler: %s", error->message);
+}
+
+
 static const GActionEntry entries[] =
 {
   { "delete-calls", delete_calls_activated, "au" },
+  { "new-sms", new_sms_activated, "s" },
 };
 
 

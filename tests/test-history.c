@@ -395,6 +395,36 @@ count_calls (GListStore *store,
 }
 
 
+/* An app for sms: links, which writes down what it was opened with. The user's directories are those of
+ * this test, see main () */
+static GAppInfo *
+add_sms_app (const char *log)
+{
+  g_autoptr (GError) error = NULL;
+  g_autofree char *script = g_build_filename (g_get_user_data_dir (), "sms.sh", NULL);
+  g_autofree char *text = g_strdup_printf ("#!/bin/sh\nprintf %%s \"$1\" > %s.part\nmv %s.part %s\n", log, log, log);
+  g_autofree char *exec = g_strdup_printf ("%s %%u", script);
+  GAppInfo *info;
+
+  g_assert_true (g_file_set_contents_full (script, text, -1, G_FILE_SET_CONTENTS_NONE, 0700, &error));
+  g_assert_no_error (error);
+  info = g_app_info_create_from_commandline (exec, "sms", G_APP_INFO_CREATE_SUPPORTS_URIS, &error);
+  g_assert_no_error (error);
+  g_app_info_set_as_default_for_type (info, "x-scheme-handler/sms", &error);
+  g_assert_no_error (error);
+
+  return info;
+}
+
+
+static void
+remove_sms_app (GAppInfo *info)
+{
+  g_app_info_reset_type_associations ("x-scheme-handler/sms");
+  g_assert_true (g_app_info_delete (info));
+}
+
+
 /* A swipe acts when its animation is over. Priel keeps the action until then, and so does this
  * test, while a new call comes in and the list gives the row to somebody else */
 static void
@@ -404,28 +434,36 @@ test_swipe_keeps_call (void)
   g_autoptr (CallsHistoryModel) model = calls_history_model_new (G_LIST_MODEL (store));
   g_autoptr (CallsCallGroup) other = g_list_model_get_item (G_LIST_MODEL (model), 1);
   g_autoptr (CallsCallRecord) record = new_record ("+493", TRUE, FALSE, 0, 0);
-  g_autoptr (PrielSwipeAction) call = NULL;
+  g_autofree char *log = g_build_filename (g_get_user_data_dir (), "sms.log", NULL);
+  g_autofree char *uri = NULL;
+  g_autoptr (GAppInfo) app_info = add_sms_app (log);
+  g_autoptr (PrielSwipeAction) message = NULL;
   g_autoptr (PrielSwipeAction) delete = NULL;
   GtkWidget *box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
   GtkWidget *window = new_window (box, 360, 700);
   GtkWidget *row = find (box, CALLS_TYPE_HISTORY_ROW);
   PrielSwipeBin *swipe_bin = PRIEL_SWIPE_BIN (find (row, PRIEL_TYPE_SWIPE_BIN));
-  const char *target;
 
   /* the first row: three calls of +491 */
-  call = g_object_ref (priel_swipe_bin_get_start_action (swipe_bin));
+  message = g_object_ref (priel_swipe_bin_get_start_action (swipe_bin));
   delete = g_object_ref (priel_swipe_bin_get_end_action (swipe_bin));
 
   g_list_store_insert (store, 0, record);
   spin (100);
   calls_history_row_set_group (CALLS_HISTORY_ROW (row), other);
 
-  g_assert_cmpstr (priel_swipe_action_get_action_name (call), ==, "app.dial-tel");
-  g_variant_get_child (priel_swipe_action_get_action_target_value (call), 0, "&s", &target);
-  g_assert_cmpstr (target, ==, "+491");
-  g_variant_get_child (priel_swipe_action_get_action_target_value (priel_swipe_bin_get_start_action (swipe_bin)),
-                       0, "&s", &target);
-  g_assert_cmpstr (target, ==, "+492");
+  g_assert_cmpstr (g_variant_get_string (priel_swipe_action_get_action_target_value (message), NULL), ==, "+491");
+  g_assert_cmpstr (g_variant_get_string (priel_swipe_action_get_action_target_value (priel_swipe_bin_get_start_action (swipe_bin)), NULL),
+                   ==, "+492");
+
+  g_assert_true (gtk_widget_activate_action_variant (GTK_WIDGET (swipe_bin),
+                                                     priel_swipe_action_get_action_name (message),
+                                                     priel_swipe_action_get_action_target_value (message)));
+  for (int i = 0; i < 100 && !uri; i++) {
+    spin (50);
+    g_file_get_contents (log, &uri, NULL, NULL);
+  }
+  g_assert_cmpstr (uri, ==, "sms:+491");
 
   g_assert_true (gtk_widget_activate_action_variant (GTK_WIDGET (swipe_bin),
                                                      priel_swipe_action_get_action_name (delete),
@@ -436,6 +474,56 @@ test_swipe_keeps_call (void)
   g_assert_cmpuint (count_calls (store, "+493"), ==, 1);
 
   gtk_window_destroy (GTK_WINDOW (window));
+  remove_sms_app (app_info);
+}
+
+
+/* The swipes of the row of @target, which has to be the only one */
+static void
+check_swipes (const char *target,
+              const char *protocol,
+              const char *start_action)
+{
+  g_autoptr (GListStore) store = g_list_store_new (CALLS_TYPE_CALL_RECORD);
+  g_autoptr (CallsCallRecord) record = new_record (target, TRUE, TRUE, 0, 0);
+  PrielSwipeAction *start, *end;
+  GtkWidget *box, *window;
+  PrielSwipeBin *swipe_bin;
+
+  g_object_set (record, "protocol", protocol, NULL);
+  g_list_store_append (store, record);
+  box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  window = new_window (box, 360, 700);
+  swipe_bin = PRIEL_SWIPE_BIN (find (box, PRIEL_TYPE_SWIPE_BIN));
+
+  start = priel_swipe_bin_get_start_action (swipe_bin);
+  end = priel_swipe_bin_get_end_action (swipe_bin);
+  g_assert_cmpstr (start ? priel_swipe_action_get_action_name (start) : NULL, ==, start_action);
+  g_assert_cmpstr (priel_swipe_action_get_action_name (end), ==, "history.delete-calls");
+
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
+/* Nobody can take a call back, and a jerk of the finger is enough for a swipe: it must never call. It
+ * writes a message where the menu can do that too, and is not there otherwise */
+static void
+test_swipe_never_calls (void)
+{
+  g_autofree char *log = g_build_filename (g_get_user_data_dir (), "sms.log", NULL);
+  g_autoptr (GAppInfo) none = g_app_info_get_default_for_uri_scheme ("sms");
+  g_autoptr (GAppInfo) app_info = NULL;
+
+  if (none)
+    g_test_message ("The system has an app for sms: links, so this cannot be tried without one");
+  else
+    check_swipes ("+491", "tel", NULL);
+
+  app_info = add_sms_app (log);
+  check_swipes ("+491", "tel", "history.new-sms");
+  check_swipes ("sip:alice@example.org", "sip", NULL);
+  check_swipes ("", "tel", NULL);
+  remove_sms_app (app_info);
 }
 #endif
 
@@ -532,7 +620,13 @@ main (int   argc,
       char *argv[])
 {
   g_autoptr (GError) error = NULL;
+  g_autofree char *home = g_dir_make_tmp ("calls-history-XXXXXX", &error);
   int ret;
+
+  /* the default apps are in there: not those of the user */
+  g_assert_no_error (error);
+  g_setenv ("XDG_CONFIG_HOME", home, TRUE);
+  g_setenv ("XDG_DATA_HOME", home, TRUE);
 
   g_test_init (&argc, &argv, NULL);
   gtk_init ();
@@ -555,6 +649,7 @@ main (int   argc,
   g_test_add_func ("/Calls/History/menu_keeps_call", test_menu_keeps_call);
 #ifdef HAVE_PRIEL
   g_test_add_func ("/Calls/History/swipe_keeps_call", test_swipe_keeps_call);
+  g_test_add_func ("/Calls/History/swipe_never_calls", test_swipe_never_calls);
 #endif
   g_test_add_data_func ("/Calls/DialPad/fits/small", GINT_TO_POINTER (FALSE), test_dial_pad_fits);
   g_test_add_data_func ("/Calls/DialPad/fits/large-text", GINT_TO_POINTER (TRUE), test_dial_pad_fits);
@@ -563,5 +658,7 @@ main (int   argc,
   ret = g_test_run ();
 
   g_object_unref (app);
+  g_spawn_sync (NULL, (char *[]) { "rm", "-rf", home, NULL }, NULL, G_SPAWN_SEARCH_PATH,
+                NULL, NULL, NULL, NULL, NULL, NULL);
   return ret;
 }
