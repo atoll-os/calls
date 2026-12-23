@@ -13,7 +13,8 @@ src/calls-main-window.c
 src/calls-notifier.c
 src/ui/account-overview.ui
 src/ui/call-record-row.ui
-src/ui/call-selector-item.ui
+src/calls-other-call-row.c
+src/calls-ui-call-data.c
 src/ui/call-window.ui
 src/ui/contacts-box.ui
 src/ui/history-box.ui

@@ -93,7 +93,7 @@ calls_sources = files(
   'calls-best-match.c',
   'calls-call-record-row.c',
   'calls-call-record.c',
-  'calls-call-selector-item.c',
+  'calls-other-call-row.c',
   'calls-call-window.c',
   'calls-call.c',
   'calls-contacts-box.c',

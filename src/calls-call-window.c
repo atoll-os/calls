@@ -28,14 +28,13 @@
 
 #include "calls-call-window.h"
 #include "calls-origin.h"
-#include "calls-call-selector-item.h"
-#include "calls-new-call-box.h"
-#include "calls-in-app-notification.h"
+#include "calls-other-call-row.h"
 #include "calls-manager.h"
 #include "calls-ui-call-data.h"
 #include "calls-util.h"
 
 #include <adwaita.h>
+#include <cui-call-display.h>
 #include <glib/gi18n.h>
 #include <glib-object.h>
 
@@ -51,15 +50,10 @@
 struct _CallsCallWindow {
   GtkApplicationWindow    parent_instance;
 
-  GListStore             *calls;
+  GListStore             *displays; /* a CuiCallDisplay per call */
 
-  AdwToastOverlay        *toast_overlay;
-
-  GtkStack               *main_stack;
-  GtkStack               *header_bar_stack;
-  GtkButton              *show_calls;
   GtkStack               *call_stack;
-  GtkFlowBox             *call_selector;
+  GtkBox                 *other_calls; /* a row for every call that is not on the stack's top */
 
   guint                   inhibit_cookie;
 };
@@ -90,28 +84,26 @@ session_inhibit (CallsCallWindow *self, gboolean inhibit)
 }
 
 
-static void
-update_visibility (CallsCallWindow *self)
+static CuiCallDisplay *
+get_visible_display (CallsCallWindow *self)
 {
-  guint calls = g_list_model_get_n_items (G_LIST_MODEL (self->calls));
+  GtkWidget *child = gtk_stack_get_visible_child (self->call_stack);
 
-  gtk_widget_set_visible (GTK_WIDGET (self), calls > 0);
-  gtk_widget_set_sensitive (GTK_WIDGET (self->show_calls), calls > 1);
-
-  if (calls == 0)
-    gtk_stack_set_visible_child_name (self->main_stack, "calls");
-  else if (calls == 1)
-    gtk_stack_set_visible_child_name (self->main_stack, "active-call");
-
-  session_inhibit (self, !!calls);
+  return child ? CUI_CALL_DISPLAY (child) : NULL;
 }
 
 
-static GtkWidget *
-calls_create_widget_cb (CallsCallSelectorItem *item,
-                        gpointer               user_data)
+static void
+update_other_calls (CallsCallWindow *self)
 {
-  return GTK_WIDGET (item);
+  CuiCallDisplay *visible = get_visible_display (self);
+
+  for (GtkWidget *row = gtk_widget_get_first_child (GTK_WIDGET (self->other_calls));
+       row;
+       row = gtk_widget_get_next_sibling (row))
+    gtk_widget_set_visible (row,
+                            calls_other_call_row_get_call (CALLS_OTHER_CALL_ROW (row)) !=
+                            cui_call_display_get_call (visible));
 }
 
 
@@ -119,29 +111,99 @@ static void
 set_focus (CallsCallWindow *self,
            CuiCallDisplay  *display)
 {
-  gtk_stack_set_visible_child_name (self->main_stack, "active-call");
+  if (!display || gtk_stack_get_visible_child (self->call_stack) == GTK_WIDGET (display))
+    return;
+
   gtk_stack_set_visible_child (self->call_stack, GTK_WIDGET (display));
+  update_other_calls (self);
+}
+
+
+static CuiCallDisplay *
+find_display (CallsCallWindow *self,
+              CuiCall         *call)
+{
+  guint n = g_list_model_get_n_items (G_LIST_MODEL (self->displays));
+
+  for (guint i = 0; i < n; i++) {
+    g_autoptr (CuiCallDisplay) display = g_list_model_get_item (G_LIST_MODEL (self->displays), i);
+
+    if (cui_call_display_get_call (display) == call)
+      return display;
+  }
+
+  return NULL;
+}
+
+
+/* The call to show when the one that was shown is gone: one that rings, the active one, any */
+static CuiCallDisplay *
+find_next_display (CallsCallWindow *self)
+{
+  static const CuiCallState order[] = {
+    CUI_CALL_STATE_INCOMING, CUI_CALL_STATE_ACTIVE, CUI_CALL_STATE_CALLING, CUI_CALL_STATE_HELD,
+  };
+  guint n = g_list_model_get_n_items (G_LIST_MODEL (self->displays));
+  g_autoptr (CuiCallDisplay) first = NULL;
+
+  for (guint s = 0; s < G_N_ELEMENTS (order); s++) {
+    for (guint i = 0; i < n; i++) {
+      g_autoptr (CuiCallDisplay) display = g_list_model_get_item (G_LIST_MODEL (self->displays), i);
+
+      if (cui_call_get_state (cui_call_display_get_call (display)) == order[s])
+        return display;
+    }
+  }
+
+  first = g_list_model_get_item (G_LIST_MODEL (self->displays), 0);
+  return first;
 }
 
 
 static void
-show_calls_clicked_cb (GtkButton       *button,
-                       CallsCallWindow *self)
+update_visibility (CallsCallWindow *self)
 {
-  gtk_stack_set_visible_child_name (self->main_stack, "calls");
+  guint calls = g_list_model_get_n_items (G_LIST_MODEL (self->displays));
+
+  gtk_widget_set_visible (GTK_WIDGET (self), calls > 0);
+
+  session_inhibit (self, !!calls);
 }
 
 
 static void
-call_selector_child_activated_cb (GtkFlowBox      *box,
-                                  GtkFlowBoxChild *child,
-                                  CallsCallWindow *self)
+on_other_call_clicked (CallsOtherCallRow *row,
+                       CallsCallWindow   *self)
 {
-  GtkWidget *widget = gtk_flow_box_child_get_child (child);
-  CallsCallSelectorItem *item = CALLS_CALL_SELECTOR_ITEM (widget);
-  CuiCallDisplay *display = calls_call_selector_item_get_display (item);
+  CuiCall *call = calls_other_call_row_get_call (row);
 
-  set_focus (self, display);
+  set_focus (self, find_display (self, call));
+
+  /* to go to a call that waits is to talk to it; the network puts the other one on hold */
+  if (cui_call_get_state (call) == CUI_CALL_STATE_HELD && cui_call_get_can_hold (call))
+    cui_call_set_hold (call, FALSE);
+}
+
+
+static void
+on_call_state_changed (CallsCallWindow *self,
+                       GParamSpec      *pspec,
+                       CuiCall         *call)
+{
+  CuiCallDisplay *visible = get_visible_display (self);
+  CuiCallState state = cui_call_get_state (call);
+
+  if (!visible || cui_call_display_get_call (visible) == call) {
+    /* the shown call is over: do not wait with the other one until its display is gone */
+    if (state == CUI_CALL_STATE_DISCONNECTED)
+      set_focus (self, find_next_display (self));
+    return;
+  }
+
+  /* the call that is talked to is the one that is shown, unless another one rings */
+  if (state == CUI_CALL_STATE_ACTIVE &&
+      cui_call_get_state (cui_call_display_get_call (visible)) != CUI_CALL_STATE_INCOMING)
+    set_focus (self, find_display (self, call));
 }
 
 
@@ -151,20 +213,30 @@ add_call_to_window (CallsCallWindow *self,
 {
   CuiCall *call = (CuiCall *) ui_call_data;
   CuiCallDisplay *display;
-  CallsCallSelectorItem *item;
+  GtkWidget *row;
 
   g_assert (CALLS_IS_CALL_WINDOW (self));
   g_assert (CUI_IS_CALL (call));
 
-  display = cui_call_display_new (CUI_CALL (ui_call_data));
-  item = calls_call_selector_item_new (display);
-  gtk_stack_add_named (self->call_stack, GTK_WIDGET (display),
-                       cui_call_get_id (call));
+  display = cui_call_display_new (call);
+  gtk_stack_add_child (self->call_stack, GTK_WIDGET (display));
+  g_list_store_append (self->displays, display);
 
-  g_list_store_append (self->calls, item);
+  row = GTK_WIDGET (calls_other_call_row_new (call));
+  g_signal_connect (row, "clicked", G_CALLBACK (on_other_call_clicked), self);
+  gtk_box_append (self->other_calls, row);
 
-  update_visibility (self);
+  g_signal_connect_object (call, "notify::state",
+                           G_CALLBACK (on_call_state_changed),
+                           self,
+                           G_CONNECT_SWAPPED);
+
   set_focus (self, display);
+  update_other_calls (self);
+  update_visibility (self);
+
+  /* no button has the focus: a key that was meant for something else must not answer or hang up */
+  gtk_window_set_focus (GTK_WINDOW (self), NULL);
 }
 
 
@@ -216,21 +288,34 @@ remove_call (CallsCallWindow *self,
 
   g_signal_handlers_disconnect_by_data (ui_call_data, self);
 
-  n_calls = g_list_model_get_n_items (G_LIST_MODEL (self->calls));
-  for (guint i = 0; i < n_calls; i++) {
-    g_autoptr (CallsCallSelectorItem) item =
-      g_list_model_get_item (G_LIST_MODEL (self->calls), i);
-    CuiCallDisplay *display = calls_call_selector_item_get_display (item);
-    CallsUiCallData *display_call_data =
-      CALLS_UI_CALL_DATA (cui_call_display_get_call (display));
+  g_signal_handlers_disconnect_by_func (ui_call_data, on_call_state_changed, self);
 
-    if (display_call_data == ui_call_data) {
-      g_list_store_remove (self->calls, i);
+  for (GtkWidget *row = gtk_widget_get_first_child (GTK_WIDGET (self->other_calls));
+       row;
+       row = gtk_widget_get_next_sibling (row)) {
+    if (calls_other_call_row_get_call (CALLS_OTHER_CALL_ROW (row)) == CUI_CALL (ui_call_data)) {
+      gtk_box_remove (self->other_calls, row);
+      break;
+    }
+  }
+
+  n_calls = g_list_model_get_n_items (G_LIST_MODEL (self->displays));
+  for (guint i = 0; i < n_calls; i++) {
+    g_autoptr (CuiCallDisplay) display = g_list_model_get_item (G_LIST_MODEL (self->displays), i);
+
+    if (cui_call_display_get_call (display) == CUI_CALL (ui_call_data)) {
+      gboolean visible = get_visible_display (self) == display;
+
+      g_list_store_remove (self->displays, i);
+      if (visible && n_calls > 1)
+        set_focus (self, find_next_display (self));
       gtk_stack_remove (self->call_stack, GTK_WIDGET (display));
       break;
     }
   }
 
+  if (n_calls > 1)
+    update_other_calls (self);
   update_visibility (self);
 }
 
@@ -240,13 +325,49 @@ remove_calls (CallsCallWindow *self)
 {
   GtkWidget *child;
 
+  while ((child = gtk_widget_get_first_child (GTK_WIDGET (self->other_calls))))
+    gtk_box_remove (self->other_calls, child);
+
   /* Safely remove the call stack's children. */
-  while ((child = gtk_stack_get_visible_child (self->call_stack)))
+  while ((child = gtk_widget_get_first_child (GTK_WIDGET (self->call_stack))))
     gtk_stack_remove (self->call_stack, child);
 
-  g_list_store_remove_all (self->calls);
+  g_list_store_remove_all (self->displays);
 
   update_visibility (self);
+}
+
+
+/* Not as a toast: it would lie on the button to hang up */
+static void
+on_message (CallsCallWindow *self,
+            const char      *message)
+{
+  CuiCallDisplay *display = get_visible_display (self);
+
+  if (display)
+    cui_call_display_show_message (display, message);
+}
+
+
+/* A call whose window is gone could not be hung up any more, so it stays as long as there is a call:
+ * minimized, which on a phone leaves it in the overview and on the lock screen */
+static gboolean
+close_request (GtkWindow *window)
+{
+  CallsCallWindow *self = CALLS_CALL_WINDOW (window);
+  guint n = g_list_model_get_n_items (G_LIST_MODEL (self->displays));
+
+  for (guint i = 0; i < n; i++) {
+    g_autoptr (CuiCallDisplay) display = g_list_model_get_item (G_LIST_MODEL (self->displays), i);
+
+    if (cui_call_get_state (cui_call_display_get_call (display)) != CUI_CALL_STATE_DISCONNECTED) {
+      gtk_window_minimize (window);
+      return GDK_EVENT_STOP;
+    }
+  }
+
+  return GTK_WINDOW_CLASS (calls_call_window_parent_class)->close_request (window);
 }
 
 
@@ -254,11 +375,6 @@ static void
 constructed (GObject *object)
 {
   CallsCallWindow *self = CALLS_CALL_WINDOW (object);
-
-  gtk_flow_box_bind_model (self->call_selector,
-                           G_LIST_MODEL (self->calls),
-                           (GtkFlowBoxCreateWidgetFunc) calls_create_widget_cb,
-                           NULL, NULL);
 
   update_visibility (self);
 
@@ -274,13 +390,12 @@ calls_call_window_init (CallsCallWindow *self)
 
   gtk_widget_init_template (GTK_WIDGET (self));
 
-  self->calls = g_list_store_new (CALLS_TYPE_CALL_SELECTOR_ITEM);
+  self->displays = g_list_store_new (CUI_TYPE_CALL_DISPLAY);
 
-  // Show errors in in-app-notification
   g_signal_connect_object (calls_manager_get_default (),
                            "message",
-                           G_CALLBACK (calls_in_app_notification_show),
-                           self->toast_overlay,
+                           G_CALLBACK (on_message),
+                           self,
                            G_CONNECT_SWAPPED);
 
   g_signal_connect_object (calls_manager_get_default (),
@@ -325,10 +440,10 @@ dispose (GObject *object)
 {
   CallsCallWindow *self = CALLS_CALL_WINDOW (object);
 
-  if (self->calls)
+  if (self->displays)
     remove_calls (self);
 
-  g_clear_object (&self->calls);
+  g_clear_object (&self->displays);
 
   G_OBJECT_CLASS (calls_call_window_parent_class)->dispose (object);
 }
@@ -339,6 +454,9 @@ calls_call_window_class_init (CallsCallWindowClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  GtkWindowClass *window_class = GTK_WINDOW_CLASS (klass);
+
+  window_class->close_request = close_request;
 
   object_class->constructed = constructed;
   object_class->dispose = dispose;
@@ -346,14 +464,8 @@ calls_call_window_class_init (CallsCallWindowClass *klass)
   widget_class->map = map;
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/call-window.ui");
-  gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, toast_overlay);
-  gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, main_stack);
-  gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, header_bar_stack);
-  gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, show_calls);
   gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, call_stack);
-  gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, call_selector);
-  gtk_widget_class_bind_template_callback (widget_class, call_selector_child_activated_cb);
-  gtk_widget_class_bind_template_callback (widget_class, show_calls_clicked_cb);
+  gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, other_calls);
 }
 
 
