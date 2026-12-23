@@ -492,6 +492,11 @@ record_call (CallsRecordStore *self,
                          "start", start,
                          NULL);
 
+  g_signal_connect (record,
+                    "call-delete",
+                    G_CALLBACK (delete_call_cb),
+                    self);
+
   g_object_set_data_full (call_obj, "calls-call-record",
                           record, g_object_unref);
 

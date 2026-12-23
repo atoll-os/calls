@@ -22,6 +22,16 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | call-window: Stay on the lock screen | Atoll | closing it there left a black screen; tried with Atoll's GNOME Shell without a phone |
 | subprojects: Whole words on the answer buttons | Atoll | |
 | po: German for the new call window | Atoll | |
+| record-store: Delete calls of this session too | Atoll | a deleted call was back at the next start |
+| history: One row for the calls of a number | Atoll | list view, days as headers, menu by long press |
+| history: Show only the missed calls | Atoll | needs libadwaita 1.7 |
+| history: Undo the deletion of calls | Atoll | |
+| history: Show the calls behind a row | Atoll | |
+| new-call-box: Put the dial pad where the thumb is | Atoll | needs libcall-ui's dial pad |
+| new-call-box: Suggest contacts while typing | Atoll | by number, or by the letters on the keys |
+| history: Act on the call that was chosen | Atoll | a list row can change under an open menu |
+| history: Swipe to call back or delete | Atoll | only with [Priel](https://github.com/atoll-os/priel) (meson option `priel`), which upstream does not have |
+| po: German for the history and the dial pad | Atoll | |
 
 ## libcall-ui
 
@@ -35,6 +45,12 @@ a headset connected during the call or the user chose another one.
 
 The call display is in libcall-ui too: the toggles, the slider of an incoming call, the dial pad and the
 button that hangs up. `CALLS_TEST_SHOTS=DIR build/tests/call-window` writes pictures of all its states.
+
+## Main window
+
+`tests/test-history.c` has the history, the dial pad and the deletion from the database. None of it is
+tested on a phone yet. The pages are not swiped (no `PrielViewPager`): the rows of the history take that
+gesture, and the tabs are at the bottom already. In landscape the dial pad has to be scrolled, as before.
 
 What the call window cannot do: place a second call while there is one (`calls-mm-origin.c`, the first one
 would have to be on hold before), and join calls.

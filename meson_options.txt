@@ -17,3 +17,7 @@ option('gst_debug',
 option('systemd_user_unit_dir',
        type: 'string', value: '',
        description: 'Directory for systemd user units')
+
+option('priel',
+       type: 'feature', value: 'auto',
+       description: 'Swipe gestures in the history, with the Priel widgets')

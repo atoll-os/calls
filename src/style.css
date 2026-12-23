@@ -33,3 +33,25 @@ keypad > grid > button, .dial-button, .delete-button .rounded-button {
   padding: 6px 12px;
   border-radius: 12px;
 }
+
+.history > row {
+  padding: 0;
+}
+
+.history-row {
+  padding: 8px 12px;
+}
+
+.history-row .name {
+  font-weight: 500;
+}
+
+.missed .name,
+.missed .kind,
+row.missed .title {
+  color: var(--error-color);
+}
+
+.history > header {
+  padding: 12px 12px 6px 12px;
+}

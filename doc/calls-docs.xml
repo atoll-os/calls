@@ -37,7 +37,8 @@
       <xi:include href="xml/calls-account-row.xml"/>
       <xi:include href="xml/calls-best-match.xml"/>
       <xi:include href="xml/calls-call-record.xml"/>
-      <xi:include href="xml/calls-call-record-row.xml"/>
+      <xi:include href="xml/calls-call-details.xml"/>
+      <xi:include href="xml/calls-call-group.xml"/>
       <xi:include href="xml/calls-other-call-row.xml"/>
       <xi:include href="xml/calls-call-window.xml"/>
       <xi:include href="xml/calls-contacts-box.xml"/>
@@ -45,7 +46,10 @@
       <xi:include href="xml/calls-contacts-row.xml"/>
       <xi:include href="xml/calls-dbus-manager.xml"/>
       <xi:include href="xml/calls-emergency-calls-manager.xml"/>
+      <xi:include href="xml/calls-dial-suggestions.xml"/>
       <xi:include href="xml/calls-history-box.xml"/>
+      <xi:include href="xml/calls-history-model.xml"/>
+      <xi:include href="xml/calls-history-row.xml"/>
       <xi:include href="xml/calls-in-app-notification.xml"/>
       <xi:include href="xml/calls-main-window.xml"/>
       <xi:include href="xml/calls-manager.xml"/>

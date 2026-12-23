@@ -36,7 +36,7 @@ calls_deps = [
   dependency('gom-1.0'),
   dependency('gsound'),
   dependency('gtk4', version: '>= @0@'.format(gtk_version)),
-  dependency('libadwaita-1', version: '>= 1.6'),
+  dependency('libadwaita-1', version: '>= 1.7'),
   dependency('libcallaudio-0.1'),
   dependency('libebook-contacts-1.2'),
   dependency('libfeedback-0.0'),
@@ -44,6 +44,12 @@ calls_deps = [
   dependency('libsecret-1'),
   libcall_ui_dep,
 ]
+
+priel_dep = dependency('priel-0', required: get_option('priel'))
+if priel_dep.found()
+  calls_deps += priel_dep
+endif
+config_data.set('HAVE_PRIEL', priel_dep.found())
 
 
 calls_vala_deps = [dependency('libebook-contacts-1.2'), dependency('folks')]
@@ -91,7 +97,8 @@ calls_sources = files(
   'calls-account.c',
   'calls-application.c',
   'calls-best-match.c',
-  'calls-call-record-row.c',
+  'calls-call-details.c',
+  'calls-call-group.c',
   'calls-call-record.c',
   'calls-other-call-row.c',
   'calls-call-window.c',
@@ -100,9 +107,12 @@ calls_sources = files(
   'calls-contacts-provider.c',
   'calls-contacts-row.c',
   'calls-dbus-manager.c',
+  'calls-dial-suggestions.c',
   'calls-emergency-call-types.c',
   'calls-emergency-calls-manager.c',
   'calls-history-box.c',
+  'calls-history-model.c',
+  'calls-history-row.c',
   'calls-in-app-notification.c',
   'calls-log.c',
   'calls-main-window.c',

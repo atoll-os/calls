@@ -104,6 +104,22 @@ foreach t : tests
   test(t[0], exe, env: test_env, depends: test_deps)
 endforeach
 
+test(
+  'history',
+  executable(
+    'history',
+    ['test-history.c', calls_resources],
+    c_args: test_cflags,
+    link_args: test_link_args,
+    pie: true,
+    link_with: [calls_vala, libcalls],
+    dependencies: calls_deps,
+    include_directories: [calls_includes, test_includes],
+  ),
+  env: test_env + ['CALLS_RECORD_DIR=@0@/tests/record-db-history'.format(meson.project_build_root())],
+  depends: [calls_plugins, plugins_test_depends],
+)
+
 # One process per state of the call: they wait for frames and timeouts, so they run side by side
 call_window_exe = executable(
   'call-window',

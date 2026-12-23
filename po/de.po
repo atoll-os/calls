@@ -269,15 +269,6 @@ msgstr "Aktuelle Versionsnummer ausgeben"
 msgid "Anonymous caller"
 msgstr "Anonymer Anrufer"
 
-#: src/calls-call-record-row.c:97
-#, c-format
-msgid ""
-"%s\n"
-"yesterday"
-msgstr ""
-"%s\n"
-"Gestern"
-
 #: src/calls-emergency-call-types.c:337
 msgid "Police"
 msgstr "Polizei"
@@ -369,19 +360,19 @@ msgstr ""
 msgid "_Add Account"
 msgstr "Konto _hinzufügen"
 
-#: src/ui/call-record-row.ui:67
+#: src/ui/history-row.ui:89
 msgid "_Delete Call"
 msgstr "Anruf _löschen"
 
-#: src/ui/call-record-row.ui:71
+#: src/ui/history-row.ui:94
 msgid "_Copy number"
 msgstr "Nummer _kopieren"
 
-#: src/ui/call-record-row.ui:76
+#: src/ui/history-row.ui:99
 msgid "_Add contact"
 msgstr "Kontakt _hinzufügen"
 
-#: src/ui/call-record-row.ui:81
+#: src/ui/history-row.ui:106
 msgid "_Send SMS"
 msgstr "_SMS senden"
 
@@ -617,6 +608,95 @@ msgstr "Bitte zuerst den anderen Anruf annehmen oder ablehnen"
 msgid "Unknown"
 msgstr "Unbekannt"
 
+#. Translators: when a call in the history was, and how long it took: "11:58 · 02:14"
+#. Translators: what a call in the history was, and when: "Missed · 11:58"
+#: src/calls-call-details.c:75 src/calls-history-row.c:405
+#, c-format
+msgid "%s · %s"
+msgstr "%s · %s"
+
+#: src/calls-call-details.c:92
+msgid "Delete Call"
+msgstr "Anruf löschen"
+
+#. Translators: a call in the history that came in and was answered
+#: src/calls-call-group.c:88
+msgid "Incoming"
+msgstr "Eingehend"
+
+#. Translators: a call in the history that came in and was not answered
+#: src/calls-call-group.c:91 src/ui/history-box.ui:24
+msgid "Missed"
+msgstr "Verpasst"
+
+#. Translators: a call in the history to somebody who answered it
+#: src/calls-call-group.c:94
+msgid "Outgoing"
+msgstr "Ausgehend"
+
+#. Translators: a call in the history to somebody who did not answer it
+#: src/calls-call-group.c:97
+msgid "Not answered"
+msgstr "Nicht angenommen"
+
+#: src/calls-dial-suggestions.c:188
+msgid "Matching contacts"
+msgstr "Passende Kontakte"
+
+#: src/calls-history-box.c:226
+#, c-format
+msgid "Call deleted"
+msgid_plural "%u calls deleted"
+msgstr[0] "Anruf gelöscht"
+msgstr[1] "%u Anrufe gelöscht"
+
+#: src/calls-history-box.c:228
+msgid "Undo"
+msgstr "Rückgängig"
+
+#: src/calls-history-box.c:310
+msgid "Today"
+msgstr "Heute"
+
+#: src/calls-history-box.c:313
+msgid "Yesterday"
+msgstr "Gestern"
+
+#. Translators: a day in the history, see https://docs.gtk.org/glib/method.DateTime.format.html
+#: src/calls-history-box.c:319
+msgid "%B %-d"
+msgstr "%-d. %B"
+
+#: src/calls-history-box.c:319
+msgid "%B %-d, %Y"
+msgstr "%-d. %B %Y"
+
+#: src/calls-history-row.c:180
+msgid "Delete"
+msgstr "Löschen"
+
+#: src/ui/call-details.ui:4
+msgid "Call Details"
+msgstr "Anrufdetails"
+
+#. Translators: shows all calls in the history
+#: src/ui/history-box.ui:18
+msgid "All"
+msgstr "Alle"
+
+#: src/ui/history-box.ui:48
+msgid "No Missed Calls"
+msgstr "Keine verpassten Anrufe"
+
+#: src/ui/history-box.ui:66
+msgid "Recent calls"
+msgstr "Letzte Anrufe"
+
+#: src/calls-dial-suggestions.c:123 src/calls-history-row.c:178
+#: src/ui/history-row.ui:75 src/ui/call-details.ui:58
+msgid "Call"
+msgstr "Anrufen"
+
 #~ msgid "Whether to present the main window on startup"
 #~ msgstr "Legt fest, ob beim Start das Hauptfenster angezeigt werden soll"
 
@@ -627,9 +707,6 @@ msgstr "Unbekannt"
 
 #~ msgid "Account overview"
 #~ msgstr "Kontenübersicht"
-
-#~ msgid "Call"
-#~ msgstr "Anrufen"
 
 #~ msgid "_Keyboard shortcuts"
 #~ msgstr "Tasten_kürzel"

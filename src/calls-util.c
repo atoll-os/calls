@@ -188,6 +188,110 @@ calls_number_get_dial_string (const char *number)
 
 
 /**
+ * calls_number_matches_digits:
+ * @number: a phone number
+ * @typed: what was typed on a dial pad
+ *
+ * Whether @typed is a part of @number, as it is or without the zeros at its
+ * start: "0171" is a part of "+49171".
+ */
+gboolean
+calls_number_matches_digits (const char *number,
+                             const char *typed)
+{
+  g_autoptr (GString) digits = NULL;
+  g_autoptr (GString) wanted = NULL;
+  const char *significant;
+
+  g_return_val_if_fail (number && typed, FALSE);
+
+  digits = g_string_new (NULL);
+  wanted = g_string_new (NULL);
+
+  for (const char *c = number; *c; c++)
+    if (g_ascii_isdigit (*c))
+      g_string_append_c (digits, *c);
+
+  for (const char *c = typed; *c; c++) {
+    /* a code such as *100# is nobody's number */
+    if (*c == '*' || *c == '#')
+      return FALSE;
+    if (g_ascii_isdigit (*c))
+      g_string_append_c (wanted, *c);
+  }
+
+  significant = wanted->str + strspn (wanted->str, "0");
+  if (!*significant || wanted->len < 2)
+    return FALSE;
+
+  return strstr (digits->str, wanted->str) ||
+         (strlen (significant) >= 2 && strstr (digits->str, significant));
+}
+
+
+/**
+ * calls_name_matches_digits:
+ * @name: the name of a contact
+ * @typed: what was typed on a dial pad
+ *
+ * Whether @typed spells the start of a word in @name, with the letters that
+ * are on the keys: "428" is "Hau".
+ */
+gboolean
+calls_name_matches_digits (const char *name,
+                           const char *typed)
+{
+  static const char keys[] = "22233344455566677778889999"; /* a to z */
+  g_autofree char *plain = NULL;
+  gboolean word_start = TRUE;
+
+  g_return_val_if_fail (name && typed, FALSE);
+
+  if (!*typed || strspn (typed, "23456789") != strlen (typed))
+    return FALSE;
+
+  /* an accent becomes a character of its own, which is skipped */
+  plain = g_utf8_normalize (name, -1, G_NORMALIZE_ALL);
+  if (!plain)
+    return FALSE;
+
+  for (const char *start = plain; *start; start = g_utf8_next_char (start)) {
+    gunichar first = g_utf8_get_char (start);
+    const char *next = typed;
+
+    if (g_unichar_ismark (first))
+      continue;
+    if (!g_unichar_isalnum (first)) {
+      word_start = TRUE;
+      continue;
+    }
+    if (!word_start)
+      continue;
+    word_start = FALSE;
+
+    for (const char *c = start; *c && *next; c = g_utf8_next_char (c)) {
+      gunichar letter = g_unichar_tolower (g_utf8_get_char (c));
+
+      if (letter == 0xdf) /* ß */
+        letter = 's';
+      if (letter >= 'a' && letter <= 'z') {
+        if (keys[letter - 'a'] != *next)
+          break;
+        next++;
+      } else if (g_unichar_isalnum (letter)) {
+        break;
+      }
+    }
+
+    if (!*next)
+      return TRUE;
+  }
+
+  return FALSE;
+}
+
+
+/**
  * calls_find_in_model:
  * @list: A #GListModel
  * @item: The #gpointer to find

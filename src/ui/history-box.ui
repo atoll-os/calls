@@ -1,47 +1,86 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="CallsHistoryBox" parent="AdwBin">
-    <child>
-      <object class="GtkStack" id="stack">
-        <property name="hexpand">True</property>
-        <child>
-          <object class="GtkStackPage">
-            <property name="name">empty</property>
-            <property name="child">
-              <object class="AdwStatusPage">
-                <property name="icon-name">call-start-symbolic</property>
-                <property name="title" translatable="yes">No Recent Calls</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwToggleGroup" id="filter">
+            <property name="halign">center</property>
+            <property name="margin-top">6</property>
+            <property name="margin-bottom">6</property>
+            <signal name="notify::active-name" handler="on_filter_changed" swapped="yes"/>
+            <style>
+              <class name="round"/>
+            </style>
+            <child>
+              <object class="AdwToggle">
+                <property name="name">all</property>
+                <property name="label" translatable="yes" comments="Translators: shows all calls in the history">All</property>
               </object>
-            </property>
+            </child>
+            <child>
+              <object class="AdwToggle">
+                <property name="name">missed</property>
+                <property name="label" translatable="yes" comments="Translators: shows only the missed calls in the history">Missed</property>
+              </object>
+            </child>
           </object>
         </child>
-        <child>
-          <object class="GtkStackPage">
-            <property name="name">history</property>
-            <property name="child">
-              <object class="GtkScrolledWindow" id="scrolled_window">
-                <property name="hscrollbar-policy">never</property>
-                <child>
-                  <object class="AdwClamp">
-                    <child>
-                      <object class="GtkListBox" id="history">
-                        <property name="margin-start">12</property>
-                        <property name="margin-end">12</property>
-                        <property name="margin-top">12</property>
-                        <property name="margin-bottom">12</property>
-                        <property name="valign">start</property>
-                        <style>
-                          <class name="boxed-list"/>
-                        </style>
-                      </object>
-                    </child>
+        <property name="content">
+          <object class="GtkStack" id="stack">
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">empty</property>
+                <property name="child">
+                  <object class="AdwStatusPage">
+                    <property name="icon-name">call-start-symbolic</property>
+                    <property name="title" translatable="yes">No Recent Calls</property>
                   </object>
-                </child>
+                </property>
               </object>
-            </property>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">none-missed</property>
+                <property name="child">
+                  <object class="AdwStatusPage">
+                    <property name="icon-name">call-arrow-incoming-missed-symbolic</property>
+                    <property name="title" translatable="yes">No Missed Calls</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">history</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow" id="scrolled_window">
+                    <property name="hscrollbar-policy">never</property>
+                    <property name="child">
+                      <object class="AdwClampScrollable">
+                        <property name="child">
+                          <object class="GtkListView" id="list">
+                            <property name="single-click-activate">True</property>
+                            <signal name="activate" handler="on_row_activated" swapped="yes"/>
+                            <accessibility>
+                              <property name="label" translatable="yes">Recent calls</property>
+                            </accessibility>
+                            <style>
+                              <class name="history"/>
+                              <class name="rich-list"/>
+                              <class name="flush-rows"/>
+                            </style>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
           </object>
-        </child>
+        </property>
       </object>
-    </child>
+    </property>
   </template>
 </interface>
