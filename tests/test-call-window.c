@@ -517,6 +517,85 @@ test_close (void)
 }
 
 
+static gboolean screen_locked;
+
+static void
+screen_saver_call (GDBusConnection       *connection,
+                   const char            *sender,
+                   const char            *object_path,
+                   const char            *interface_name,
+                   const char            *method_name,
+                   GVariant              *parameters,
+                   GDBusMethodInvocation *invocation,
+                   gpointer               user_data)
+{
+  g_dbus_method_invocation_return_value (invocation, g_variant_new ("(b)", screen_locked));
+}
+
+
+static void
+lock_screen (GDBusConnection *bus,
+             gboolean         lock)
+{
+  g_autoptr (GError) error = NULL;
+
+  screen_locked = lock;
+  g_dbus_connection_emit_signal (bus, NULL, "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver",
+                                 "ActiveChanged", g_variant_new ("(b)", lock), &error);
+  g_assert_no_error (error);
+  spin (200);
+}
+
+
+/* On the lock screen nothing can take the window away: it could not be brought back */
+static void
+test_locked (void)
+{
+  static const GDBusInterfaceVTable vtable = { .method_call = screen_saver_call };
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GDBusConnection) bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, &error);
+  g_autoptr (GDBusNodeInfo) info = NULL;
+  GtkWidget *window;
+  guint object;
+  guint name;
+
+  g_assert_no_error (error);
+  info = g_dbus_node_info_new_for_xml ("<node><interface name='org.gnome.ScreenSaver'>"
+                                       "<method name='GetActive'><arg type='b' direction='out'/></method>"
+                                       "<signal name='ActiveChanged'><arg type='b'/></signal>"
+                                       "</interface></node>", &error);
+  g_assert_no_error (error);
+  object = g_dbus_connection_register_object (bus, "/org/gnome/ScreenSaver", info->interfaces[0],
+                                              &vtable, NULL, NULL, &error);
+  g_assert_no_error (error);
+  name = g_bus_own_name_on_connection (bus, "org.gnome.ScreenSaver", G_BUS_NAME_OWNER_FLAGS_NONE,
+                                       NULL, NULL, NULL, NULL);
+
+  /* it was locked before the window was there */
+  screen_locked = TRUE;
+  g_object_set (gtk_settings_get_default (), "gtk-decoration-layout", ":minimize,close", NULL);
+  window = new_window ();
+  calls_call_set_state (add_call (TRUE, "Jonas Petersen"), CALLS_CALL_STATE_ACTIVE);
+  spin (300);
+  g_assert_null (find_icon (window, "window-close-symbolic"));
+  g_assert_null (find_icon (window, "window-minimize-symbolic"));
+  gtk_window_close (GTK_WINDOW (window));
+  spin (100);
+  g_assert_true (gtk_widget_get_mapped (window));
+  check_hang_up (window, &(Size) { gtk_widget_get_width (window), gtk_widget_get_height (window) }, "locked");
+
+  lock_screen (bus, FALSE);
+  g_assert_nonnull (find_icon (window, "window-close-symbolic"));
+  lock_screen (bus, TRUE);
+  g_assert_null (find_icon (window, "window-close-symbolic"));
+
+  end_calls ();
+  gtk_window_destroy (GTK_WINDOW (window));
+  g_bus_unown_name (name);
+  g_dbus_connection_unregister_object (bus, object);
+}
+
+
 /* The main window leads back to a call, as long as there is one */
 static void
 test_back_to_call (void)
@@ -625,6 +704,7 @@ main (int   argc,
 
   g_test_add_func ("/Calls/CallWindow/hang_up_error", test_hang_up_error);
   g_test_add_func ("/Calls/CallWindow/close", test_close);
+  g_test_add_func ("/Calls/CallWindow/locked", test_locked);
   g_test_add_func ("/Calls/CallWindow/swap", test_swap);
   g_test_add_func ("/Calls/CallWindow/back_to_call", test_back_to_call);
 

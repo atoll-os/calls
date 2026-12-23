@@ -47,6 +47,10 @@
 #define CALL_WINDOW_APP_ID "org.gnome.Calls.CallWindow"
 
 
+/* Who knows whether the screen is locked. GNOME Shell has a name of its own for it; there, the first
+ * one belongs to a helper that need not run */
+static const char * const screen_savers[] = { "org.gnome.ScreenSaver", "org.gnome.Shell.ScreenShield" };
+
 struct _CallsCallWindow {
   GtkApplicationWindow    parent_instance;
 
@@ -56,6 +60,13 @@ struct _CallsCallWindow {
   GtkBox                 *other_calls; /* a row for every call that is not on the stack's top */
 
   guint                   inhibit_cookie;
+
+  AdwHeaderBar           *header_bar;
+  GDBusConnection        *bus;
+  GCancellable           *cancellable;
+  guint                   screen_saver_id;
+  guint                   screen_saver_watch[G_N_ELEMENTS (screen_savers)];
+  gboolean                locked; /* the screen */
 };
 
 G_DEFINE_TYPE (CallsCallWindow, calls_call_window, GTK_TYPE_APPLICATION_WINDOW);
@@ -350,8 +361,104 @@ on_message (CallsCallWindow *self,
 }
 
 
+/* On the lock screen there is nothing to go to but the lock screen itself, and the shell has a way
+ * there and back. Without the window there would be nothing left to hang up with */
+static void
+set_locked (CallsCallWindow *self,
+            gboolean         locked)
+{
+  if (self->locked == locked)
+    return;
+
+  g_debug ("The screen is %s", locked ? "locked" : "unlocked");
+  self->locked = locked;
+  adw_header_bar_set_show_start_title_buttons (self->header_bar, !locked);
+  adw_header_bar_set_show_end_title_buttons (self->header_bar, !locked);
+}
+
+
+static void
+on_screen_saver_changed (GDBusConnection *connection,
+                         const char      *sender_name,
+                         const char      *object_path,
+                         const char      *interface_name,
+                         const char      *signal_name,
+                         GVariant        *parameters,
+                         gpointer         user_data)
+{
+  gboolean active;
+
+  g_variant_get (parameters, "(b)", &active);
+  set_locked (CALLS_CALL_WINDOW (user_data), active);
+}
+
+
+static void
+on_screen_saver_active (GObject      *source,
+                        GAsyncResult *res,
+                        gpointer      user_data)
+{
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GVariant) reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), res, &error);
+  gboolean active;
+
+  if (!reply) {
+    if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+      g_debug ("Could not ask whether the screen is locked: %s", error->message);
+    return;
+  }
+
+  g_variant_get (reply, "(b)", &active);
+  set_locked (CALLS_CALL_WINDOW (user_data), active);
+}
+
+
+static void
+on_screen_saver_appeared (GDBusConnection *connection,
+                          const char      *name,
+                          const char      *name_owner,
+                          gpointer         user_data)
+{
+  CallsCallWindow *self = CALLS_CALL_WINDOW (user_data);
+
+  g_dbus_connection_call (connection, name, "/org/gnome/ScreenSaver",
+                          "org.gnome.ScreenSaver", "GetActive", NULL, G_VARIANT_TYPE ("(b)"),
+                          G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, self->cancellable,
+                          on_screen_saver_active, self);
+}
+
+
+static void
+on_bus (GObject      *source,
+        GAsyncResult *res,
+        gpointer      user_data)
+{
+  g_autoptr (GError) error = NULL;
+  GDBusConnection *bus = g_bus_get_finish (res, &error);
+  CallsCallWindow *self;
+
+  if (!bus) {
+    if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+      g_debug ("No session bus: %s", error->message);
+    return;
+  }
+
+  self = CALLS_CALL_WINDOW (user_data);
+  self->bus = bus;
+  self->screen_saver_id =
+    g_dbus_connection_signal_subscribe (bus, NULL, "org.gnome.ScreenSaver",
+                                        "ActiveChanged", "/org/gnome/ScreenSaver", NULL,
+                                        G_DBUS_SIGNAL_FLAGS_NONE,
+                                        on_screen_saver_changed, self, NULL);
+  for (guint i = 0; i < G_N_ELEMENTS (screen_savers); i++)
+    self->screen_saver_watch[i] =
+      g_bus_watch_name_on_connection (bus, screen_savers[i], G_BUS_NAME_WATCHER_FLAGS_NONE,
+                                      on_screen_saver_appeared, NULL, self, NULL);
+}
+
+
 /* A call whose window is gone could not be hung up any more, so it stays as long as there is a call:
- * minimized, which on a phone leaves it in the overview and on the lock screen */
+ * minimized, which on a phone leaves it in the overview */
 static gboolean
 close_request (GtkWindow *window)
 {
@@ -362,7 +469,8 @@ close_request (GtkWindow *window)
     g_autoptr (CuiCallDisplay) display = g_list_model_get_item (G_LIST_MODEL (self->displays), i);
 
     if (cui_call_get_state (cui_call_display_get_call (display)) != CUI_CALL_STATE_DISCONNECTED) {
-      gtk_window_minimize (window);
+      if (!self->locked)
+        gtk_window_minimize (window);
       return GDK_EVENT_STOP;
     }
   }
@@ -410,6 +518,9 @@ calls_call_window_init (CallsCallWindow *self)
                            self,
                            G_CONNECT_SWAPPED);
 
+  self->cancellable = g_cancellable_new ();
+  g_bus_get (G_BUS_TYPE_SESSION, self->cancellable, on_bus, self);
+
   calls = calls_manager_get_calls (calls_manager_get_default ());
   for (c = calls; c != NULL; c = c->next) {
     add_call (self, c->data);
@@ -440,6 +551,16 @@ dispose (GObject *object)
 {
   CallsCallWindow *self = CALLS_CALL_WINDOW (object);
 
+  g_cancellable_cancel (self->cancellable);
+  g_clear_object (&self->cancellable);
+  if (self->screen_saver_id) {
+    g_dbus_connection_signal_unsubscribe (self->bus, self->screen_saver_id);
+    self->screen_saver_id = 0;
+  }
+  for (guint i = 0; i < G_N_ELEMENTS (screen_savers); i++)
+    g_clear_handle_id (&self->screen_saver_watch[i], g_bus_unwatch_name);
+  g_clear_object (&self->bus);
+
   if (self->displays)
     remove_calls (self);
 
@@ -464,6 +585,7 @@ calls_call_window_class_init (CallsCallWindowClass *klass)
   widget_class->map = map;
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/call-window.ui");
+  gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, header_bar);
   gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, call_stack);
   gtk_widget_class_bind_template_child (widget_class, CallsCallWindow, other_calls);
 }

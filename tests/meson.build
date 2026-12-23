@@ -142,6 +142,15 @@ endforeach
 dbus_run_session = find_program('dbus-run-session')
 
 if dbus_run_session.found()
+  # with a lock screen of its own
+  test(
+    'call-window-locked',
+    dbus_run_session,
+    args: [call_window_exe.full_path(), '-p', '/Calls/CallWindow/locked'],
+    env: test_env,
+    depends: [call_window_exe, calls_plugins, plugins_test_depends],
+  )
+
   test_sources = ['test-application.c']
   t = executable(
     'application',
