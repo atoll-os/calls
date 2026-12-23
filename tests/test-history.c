@@ -229,6 +229,26 @@ find (GtkWidget *widget,
 
 
 static GtkWidget *
+find_button (GtkWidget  *widget,
+             const char *name)
+{
+  if (GTK_IS_BUTTON (widget) && gtk_widget_get_mapped (widget) &&
+      (g_strcmp0 (gtk_button_get_label (GTK_BUTTON (widget)), name) == 0 ||
+       g_strcmp0 (gtk_widget_get_tooltip_text (widget), name) == 0))
+    return widget;
+
+  for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child)) {
+    GtkWidget *found = find_button (child, name);
+
+    if (found)
+      return found;
+  }
+
+  return NULL;
+}
+
+
+static GtkWidget *
 new_window (GtkWidget *content,
             int        width,
             int        height)
@@ -274,6 +294,50 @@ test_long (void)
   /* 1000 rows of at least 48 pixels */
   g_assert_cmpfloat (gtk_adjustment_get_upper (adjustment), >, 48000);
   g_assert_cmpuint (count_rows (box), <, 500);
+
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
+static void
+on_delete (guint *n)
+{
+  (*n)++;
+}
+
+
+static void
+test_undo (void)
+{
+  g_autoptr (GListStore) store = new_store ();
+  GtkWidget *box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  GtkWidget *window = new_window (box, 360, 700);
+  guint n_deleted = 0;
+
+  for (guint i = 0; i < 6; i++) {
+    g_autoptr (CallsCallRecord) record = g_list_model_get_item (G_LIST_MODEL (store), i);
+
+    g_signal_connect_swapped (record, "call-delete", G_CALLBACK (on_delete), &n_deleted);
+  }
+
+  /* the first row is three calls */
+  g_assert_cmpuint (count_rows (box), ==, 4);
+  g_assert_true (gtk_widget_activate_action (find (box, CALLS_TYPE_HISTORY_ROW), "row-history.delete-call", NULL));
+  spin (300);
+  g_assert_nonnull (find_button (window, "Undo"));
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 6);
+  g_signal_emit_by_name (find_button (window, "Undo"), "clicked");
+  spin (500);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 6);
+  g_assert_cmpuint (n_deleted, ==, 0);
+
+  /* without undo they are gone, at the latest with the window */
+  g_assert_true (gtk_widget_activate_action (find (box, CALLS_TYPE_HISTORY_ROW), "row-history.delete-call", NULL));
+  spin (300);
+  g_assert_cmpuint (n_deleted, ==, 0);
+  gtk_widget_set_visible (window, FALSE);
+  g_assert_cmpuint (n_deleted, ==, 3);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 3);
 
   gtk_window_destroy (GTK_WINDOW (window));
 }
@@ -336,6 +400,7 @@ main (int   argc,
   g_test_add_func ("/Calls/History/groups", test_groups);
   g_test_add_func ("/Calls/History/new_call", test_new_call);
   g_test_add_func ("/Calls/History/long", test_long);
+  g_test_add_func ("/Calls/History/undo", test_undo);
   g_test_add_func ("/Calls/RecordStore/delete_new_call", test_delete_new_call);
 
   ret = g_test_run ();

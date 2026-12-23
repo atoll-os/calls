@@ -50,6 +50,9 @@ struct _CallsHistoryBox {
   CallsHistoryModel *history;
   GtkSliceListModel *slice;       /* the part of the history that the list view knows */
 
+  AdwToast          *undo_toast;
+  GPtrArray         *deleted;     /* the records that the toast can bring back */
+
   GDateTime         *today;
   guint              new_day_id;
   GtkWindow         *window;      /* unowned: only to disconnect */
@@ -155,18 +158,91 @@ on_filter_changed (CallsHistoryBox *self)
 }
 
 
+/* Deletes what was only hidden until now */
 static void
-on_delete_group (CallsHistoryBox *self,
-                 CallsCallGroup  *group)
+delete_now (CallsHistoryBox *self)
 {
-  for (guint i = 0; i < calls_call_group_get_n_records (group); i++) {
-    CallsCallRecord *record = calls_call_group_get_record (group, i);
+  g_autoptr (GPtrArray) deleted = g_steal_pointer (&self->deleted);
+
+  self->deleted = g_ptr_array_new_with_free_func (g_object_unref);
+
+  for (guint i = 0; i < deleted->len; i++) {
+    CallsCallRecord *record = g_ptr_array_index (deleted, i);
     guint position;
 
     g_signal_emit_by_name (record, "call-delete");
     if (calls_find_in_model (self->model, record, &position))
       g_list_store_remove (G_LIST_STORE (self->model), position);
+    calls_history_model_unhide (self->history, record);
   }
+}
+
+
+static void
+on_undo (CallsHistoryBox *self)
+{
+  g_autoptr (GPtrArray) deleted = g_steal_pointer (&self->deleted);
+
+  self->deleted = g_ptr_array_new_with_free_func (g_object_unref);
+
+  for (guint i = 0; i < deleted->len; i++)
+    calls_history_model_unhide (self->history, g_ptr_array_index (deleted, i));
+}
+
+
+static void
+on_toast_dismissed (CallsHistoryBox *self)
+{
+  self->undo_toast = NULL;
+  delete_now (self);
+}
+
+
+/* @records are hidden until the toast is gone, and deleted then */
+static void
+delete_with_undo (CallsHistoryBox *self,
+                  GPtrArray       *records)
+{
+  GtkWidget *overlay = gtk_widget_get_ancestor (GTK_WIDGET (self), ADW_TYPE_TOAST_OVERLAY);
+  g_autofree char *title = NULL;
+
+  /* one toast at a time: the calls before cannot be brought back any more */
+  if (self->undo_toast)
+    adw_toast_dismiss (self->undo_toast);
+
+  for (guint i = 0; i < records->len; i++) {
+    CallsCallRecord *record = g_ptr_array_index (records, i);
+
+    g_ptr_array_add (self->deleted, g_object_ref (record));
+    calls_history_model_hide (self->history, record);
+  }
+
+  if (!overlay) {
+    delete_now (self);
+    return;
+  }
+
+  title = g_strdup_printf (ngettext ("Call deleted", "%u calls deleted", records->len), records->len);
+  self->undo_toast = adw_toast_new (title);
+  adw_toast_set_button_label (self->undo_toast, _("Undo"));
+  g_signal_connect_object (self->undo_toast, "button-clicked",
+                           G_CALLBACK (on_undo), self, G_CONNECT_SWAPPED);
+  g_signal_connect_object (self->undo_toast, "dismissed",
+                           G_CALLBACK (on_toast_dismissed), self, G_CONNECT_SWAPPED);
+  adw_toast_overlay_add_toast (ADW_TOAST_OVERLAY (overlay), self->undo_toast);
+}
+
+
+static void
+on_delete_group (CallsHistoryBox *self,
+                 CallsCallGroup  *group)
+{
+  g_autoptr (GPtrArray) records = g_ptr_array_new_with_free_func (g_object_unref);
+
+  for (guint i = 0; i < calls_call_group_get_n_records (group); i++)
+    g_ptr_array_add (records, g_object_ref (calls_call_group_get_record (group, i)));
+
+  delete_with_undo (self, records);
 }
 
 
@@ -321,6 +397,19 @@ calls_history_box_unroot (GtkWidget *widget)
 
 
 static void
+calls_history_box_unmap (GtkWidget *widget)
+{
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (widget);
+
+  /* the window was closed, or another page is shown: do not wait any longer */
+  if (self->undo_toast)
+    adw_toast_dismiss (self->undo_toast);
+
+  GTK_WIDGET_CLASS (calls_history_box_parent_class)->unmap (widget);
+}
+
+
+static void
 set_property (GObject      *object,
               guint         property_id,
               const GValue *value,
@@ -372,6 +461,7 @@ dispose (GObject *object)
 
   g_clear_handle_id (&self->new_day_id, g_source_remove);
   g_clear_pointer (&self->today, g_date_time_unref);
+  g_clear_pointer (&self->deleted, g_ptr_array_unref);
   g_clear_object (&self->slice);
   g_clear_object (&self->history);
   g_clear_object (&self->model);
@@ -391,6 +481,7 @@ calls_history_box_class_init (CallsHistoryBoxClass *klass)
   object_class->dispose = dispose;
   widget_class->root = calls_history_box_root;
   widget_class->unroot = calls_history_box_unroot;
+  widget_class->unmap = calls_history_box_unmap;
 
   props[PROP_MODEL] =
     g_param_spec_object ("model",
@@ -417,6 +508,7 @@ calls_history_box_init (CallsHistoryBox *self)
   g_autoptr (GtkListItemFactory) rows = gtk_signal_list_item_factory_new ();
   g_autoptr (GtkListItemFactory) headers = gtk_signal_list_item_factory_new ();
 
+  self->deleted = g_ptr_array_new_with_free_func (g_object_unref);
 
   gtk_widget_init_template (GTK_WIDGET (self));
 
