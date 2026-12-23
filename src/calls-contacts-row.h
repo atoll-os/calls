@@ -23,5 +23,6 @@ G_DECLARE_FINAL_TYPE (CallsContactsRow, calls_contacts_row, CALLS, CONTACTS_ROW,
 
 GtkWidget       *calls_contacts_row_new      (FolksIndividual  *item);
 FolksIndividual *calls_contacts_row_get_item (CallsContactsRow *self);
+char            *calls_contacts_row_get_number (FolksPhoneFieldDetails *phone);
 
 G_END_DECLS

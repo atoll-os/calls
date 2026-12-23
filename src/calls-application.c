@@ -42,6 +42,7 @@
 #include "calls-plugin-manager.h"
 #include "calls-record-store.h"
 #include "calls-ringer.h"
+#include "calls-util.h"
 #include "version.h"
 
 #include <adwaita.h>
@@ -242,76 +243,15 @@ set_default_plugins_action (GSimpleAction *action,
 }
 
 
-#define DIALLING    "0-9*#+ABCD"
-#define SIGNALLING  ",TP!W@X"
-#define VISUAL      "[:space:]\\-.()t/"
-#define REJECT_RE   "[^" DIALLING SIGNALLING VISUAL "]"
-#define VISUAL_RE   "[" VISUAL "]"
-
-static gboolean
-check_dial_number (const char *number)
-{
-  g_autoptr (GError) error = NULL;
-  g_autoptr (GRegex) reject = g_regex_new (REJECT_RE, 0, 0, &error);
-  gboolean matches;
-
-  if (!reject) {
-    g_warning ("Could not compile regex for"
-               " dial number checking: %s",
-               error->message);
-    return FALSE;
-  }
-
-  matches = g_regex_match (reject, number, 0, NULL);
-
-  return !matches;
-}
-
-
-static char *
-extract_dial_string (const char *number)
-{
-  g_autoptr (GError) error = NULL;
-  g_autoptr (GRegex) replace_visual = g_regex_new (VISUAL_RE, 0, 0, &error);
-  char *dial_string;
-
-  if (!replace_visual) {
-    g_warning ("Could not compile regex for"
-               " dial number extracting: %s",
-               error->message);
-    return NULL;
-  }
-
-  dial_string = g_regex_replace_literal
-                  (replace_visual, number, -1, 0, "", 0, &error);
-
-  if (!dial_string) {
-    g_warning ("Error replacing visual separators"
-               " in dial number: %s",
-               error->message);
-    return NULL;
-  }
-
-  return dial_string;
-}
-
-
 static void
 call_number (CallsApplication *self,
              const char       *number)
 {
-  g_autofree char *dial_string = NULL;
-  gboolean number_ok;
+  g_autofree char *dial_string = calls_number_get_dial_string (number);
 
-  number_ok = check_dial_number (number);
-  if (!number_ok) {
+  if (!dial_string) {
     g_warning ("Dial number `%s' is not a valid dial string",
                number);
-    return;
-  }
-
-  dial_string = extract_dial_string (number);
-  if (!dial_string) {
     return;
   }
 

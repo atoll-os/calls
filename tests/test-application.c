@@ -11,8 +11,10 @@
 #include <glib/gstdio.h>
 #include <glib.h>
 
+#include "calls-manager.h"
 #include "calls-plugin-manager.h"
 #include "calls-settings.h"
+#include "calls-ui-call-data.h"
 
 static const char *expected_plugins = NULL; /* comma separated string of plugins, see on_idle_quit() */
 
@@ -142,6 +144,48 @@ test_application_shutdown_delayed (void)
 
 
 static gboolean
+on_dialed (gpointer user_data)
+{
+  GApplication *app = user_data;
+  CallsManager *manager = calls_manager_get_default ();
+  /* the number of a contact as Contacts hands it over, and as it is written in the contact */
+  const char *numbers[] = { "tel:%E2%80%AA+49%20123%20456%E2%80%AC", "\u202a+49 123 789\u202c" };
+  const char *dialed[] = { "+49123456", "+49123789" };
+
+  for (guint i = 0; i < G_N_ELEMENTS (numbers); i++) {
+    g_autoptr (GList) calls = NULL;
+    gboolean found = FALSE;
+
+    g_action_group_activate_action (G_ACTION_GROUP (app), "dial", g_variant_new_string (numbers[i]));
+    calls = calls_manager_get_calls (manager);
+    for (GList *node = calls; node; node = node->next)
+      found = found || g_strcmp0 (cui_call_get_id (CUI_CALL (node->data)), dialed[i]) == 0;
+    g_assert_true (found);
+    calls_manager_hang_up_all_calls (manager);
+  }
+
+  return on_idle_quit (app);
+}
+
+
+static void
+test_application_dial_invisible_characters (void)
+{
+  CallsApplication *app = calls_application_new ();
+  char *argv[] = { "test", "-p", "dummy", NULL };
+  int status;
+
+  expected_plugins = "dummy";
+  g_timeout_add_seconds (1, on_dialed, app);
+
+  status = g_application_run (G_APPLICATION (app), G_N_ELEMENTS (argv), argv);
+  g_assert_cmpint (status, ==, 0);
+
+  g_assert_finalize_object (app);
+}
+
+
+static gboolean
 on_kill_application (gpointer user_data)
 {
   gint pid = GPOINTER_TO_INT (user_data);
@@ -186,6 +230,7 @@ main (int   argc,
   g_test_add_func ("/Calls/application/shutdown_no_daemon", (GTestFunc) test_application_shutdown_no_daemon);
   g_test_add_func ("/Calls/application/shutdown_no_daemon_dummy", (GTestFunc) test_application_shutdown_no_daemon_dummy);
   g_test_add_func ("/Calls/application/shutdown_delayed", (GTestFunc) test_application_shutdown_delayed);
+  g_test_add_func ("/Calls/application/dial_invisible_characters", (GTestFunc) test_application_dial_invisible_characters);
   g_test_add_func ("/Calls/application/shutdown_sigterm", (GTestFunc) test_application_shutdown_sigterm);
   /* Last test so we don't need to bother if --gpplication-service keeps us alive a bit longer */
   g_test_add_func ("/Calls/application/shutdown_daemon", (GTestFunc) test_application_shutdown_daemon);

@@ -96,6 +96,8 @@ gboolean    calls_date_time_is_yesterday (GDateTime  *now,
 gboolean    calls_date_time_is_same_year (GDateTime  *a,
                                            GDateTime *b);
 gboolean    calls_number_is_ussd         (const char *number);
+char       *calls_number_clean           (const char *number);
+char       *calls_number_get_dial_string (const char *number);
 
 gboolean    calls_find_in_model (GListModel *list,
                                   gpointer   item,
