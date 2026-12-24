@@ -12,54 +12,38 @@
 
 #include <adwaita.h>
 #include <folks/folks.h>
+#include <glib/gi18n.h>
 
+#include "calls-contact.h"
 #include "calls-contacts-row.h"
 #include "calls-contacts-provider.h"
 #include "calls-util.h"
 
+/**
+ * SECTION:calls-contacts-row
+ * @short_description: A contact in the list
+ * @Title: CallsContactsRow
+ *
+ * The list view uses a row again for other contacts, so everything that belongs to a contact is set in
+ * calls_contacts_row_set_item (). The button calls the only number; with more of them it shows the
+ * contact ("contacts.show"), where each number has a button of its own.
+ */
+
 struct _CallsContactsRow {
-  GtkListBoxRow    parent_instance;
+  AdwBin           parent_instance;
 
-  GtkWidget       *avatar;
-  GtkWidget       *title;
-  GtkWidget       *grid;
-
-  gint             n_phonenumbers;
+  AdwAvatar       *avatar;
+  GtkLabel        *name;
+  GtkLabel        *number;
+  GtkButton       *call;
 
   FolksIndividual *item;
+  GBindingGroup   *bindings;
+  GSignalGroup    *signals;
 };
 
-G_DEFINE_TYPE (CallsContactsRow, calls_contacts_row, GTK_TYPE_LIST_BOX_ROW)
+G_DEFINE_TYPE (CallsContactsRow, calls_contacts_row, ADW_TYPE_BIN)
 
-
-static void
-insert_phonenumber (CallsContactsRow *self,
-                    const gchar      *number)
-{
-  g_autofree char *isolated = calls_number_isolate (number);
-  GtkWidget *label = gtk_label_new (isolated);
-  GtkWidget *button = gtk_button_new_from_icon_name ("call-start-symbolic");
-
-  gtk_widget_set_halign (label, GTK_ALIGN_START);
-  gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_END);
-  gtk_widget_add_css_class (label, "dim-label");
-  gtk_widget_set_visible (label, TRUE);
-  gtk_grid_attach (GTK_GRID (self->grid), label, 1, self->n_phonenumbers, 1, 1);
-
-  gtk_widget_set_valign (button, GTK_ALIGN_CENTER);
-  gtk_actionable_set_action_name (GTK_ACTIONABLE (button), "app.dial");
-  gtk_actionable_set_action_target (GTK_ACTIONABLE (button), "s", number, NULL);
-  gtk_widget_set_visible (button, TRUE);
-  gtk_widget_add_css_class (button, "flat");
-  gtk_grid_attach_next_to (GTK_GRID (self->grid),
-                           button,
-                           label,
-                           GTK_POS_RIGHT,
-                           1,
-                           1);
-
-  self->n_phonenumbers++;
-}
 
 /**
  * calls_contacts_row_get_number:
@@ -86,71 +70,83 @@ calls_contacts_row_get_number (FolksPhoneFieldDetails *phone)
   return folks_phone_field_details_get_normalised (cleaned);
 }
 
-static void
-phone_numbers_changed_cb (CallsContactsRow *self)
+/**
+ * calls_contacts_row_get_avatar:
+ * @individual: (nullable): A contact
+ *
+ * Returns: (transfer full) (nullable): The picture of @individual
+ */
+GdkPaintable *
+calls_contacts_row_get_avatar (FolksIndividual *individual)
 {
-  GeeIterator *phone_iter;
-
-  g_autoptr (GeeSet) phone_numbers;
-
-  while (gtk_grid_get_child_at (GTK_GRID (self->grid), 1, 1) != NULL) {
-    gtk_grid_remove_row (GTK_GRID (self->grid), 1);
-  }
-
-  self->n_phonenumbers = 1;
-  g_object_get (self->item, "phone-numbers", &phone_numbers, NULL);
-  phone_iter = gee_iterable_iterator (GEE_ITERABLE (phone_numbers));
-
-  while (gee_iterator_next (phone_iter)) {
-    g_autoptr (FolksAbstractFieldDetails) detail = gee_iterator_get (phone_iter);
-
-    if (FOLKS_IS_PHONE_FIELD_DETAILS (detail)) {
-      FolksPhoneFieldDetails *phone = FOLKS_PHONE_FIELD_DETAILS (detail);
-      g_autofree gchar *number = NULL;
-      number = calls_contacts_row_get_number (phone);
-      if (number)
-        insert_phonenumber (self, number);
-    }
-  }
-}
-
-static void
-avatar_changed_cb (CallsContactsRow *self)
-{
-  FolksAvatarDetails *avatar_details;
-  GLoadableIcon *loadable_icon;
-  g_autoptr (GdkTexture) icon = NULL;
+  GLoadableIcon *icon = individual ? folks_avatar_details_get_avatar (FOLKS_AVATAR_DETAILS (individual)) : NULL;
   g_autoptr (GError) error = NULL;
+  GdkTexture *texture;
 
-  g_assert (FOLKS_IS_INDIVIDUAL (self->item));
+  if (!G_IS_FILE_ICON (icon))
+    return NULL;
 
-  avatar_details = FOLKS_AVATAR_DETAILS (self->item);
-  if (avatar_details == NULL)
-    return;
+  texture = gdk_texture_new_from_file (g_file_icon_get_file (G_FILE_ICON (icon)), &error);
+  if (!texture)
+    g_debug ("Failed to load avatar icon: %s", error->message);
 
-  loadable_icon = folks_avatar_details_get_avatar (avatar_details);
-  if (!G_IS_FILE_ICON (loadable_icon)) {
-    return;
-  }
-
-  icon = gdk_texture_new_from_file (g_file_icon_get_file (G_FILE_ICON (loadable_icon)), &error);
-  if (icon == NULL) {
-    g_print ("Failed to load avatar icon: %s", error->message);
-    return;
-  }
-
-  adw_avatar_set_custom_image (ADW_AVATAR (self->avatar), GDK_PAINTABLE (icon));
+  return GDK_PAINTABLE (texture);
 }
+
+
+static void
+update_avatar (CallsContactsRow *self)
+{
+  g_autoptr (GdkPaintable) picture = calls_contacts_row_get_avatar (self->item);
+
+  adw_avatar_set_custom_image (self->avatar, picture);
+}
+
+
+static void
+update_numbers (CallsContactsRow *self)
+{
+  g_autoptr (GPtrArray) numbers = NULL;
+
+  /* the action first: a target of another type does not fit the old one */
+  gtk_actionable_set_action_name (GTK_ACTIONABLE (self->call), NULL);
+  if (!self->item)
+    return;
+
+  numbers = calls_contact_get_numbers (self->item);
+  gtk_widget_set_visible (GTK_WIDGET (self->call), numbers->len > 0);
+
+  if (numbers->len == 1) {
+    CallsContactNumber *number = g_ptr_array_index (numbers, 0);
+    g_autofree char *isolated = calls_number_isolate (number->number);
+
+    gtk_label_set_label (self->number, isolated);
+    gtk_widget_set_tooltip_text (GTK_WIDGET (self->call), _("Call"));
+    gtk_actionable_set_action_target (GTK_ACTIONABLE (self->call), "s", number->number);
+    gtk_actionable_set_action_name (GTK_ACTIONABLE (self->call), "app.dial");
+  } else {
+    g_autofree char *count = g_strdup_printf (ngettext ("%u number", "%u numbers", numbers->len), numbers->len);
+
+    gtk_label_set_label (self->number, count);
+    gtk_widget_set_tooltip_text (GTK_WIDGET (self->call), _("Choose a Number to Call"));
+    gtk_actionable_set_action_target (GTK_ACTIONABLE (self->call), "s", folks_individual_get_id (self->item));
+    gtk_actionable_set_action_name (GTK_ACTIONABLE (self->call), "contacts.show");
+  }
+}
+
 
 static void
 calls_contacts_row_dispose (GObject *object)
 {
   CallsContactsRow *self = CALLS_CONTACTS_ROW (object);
 
+  g_clear_object (&self->bindings);
+  g_clear_object (&self->signals);
   g_clear_object (&self->item);
 
   G_OBJECT_CLASS (calls_contacts_row_parent_class)->dispose (object);
 }
+
 
 static void
 calls_contacts_row_class_init (CallsContactsRowClass *klass)
@@ -160,52 +156,53 @@ calls_contacts_row_class_init (CallsContactsRowClass *klass)
 
   object_class->dispose = calls_contacts_row_dispose;
 
-  gtk_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gnome/Calls/"
-                                               "ui/contacts-row.ui");
+  gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/contacts-row.ui");
   gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, avatar);
-  gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, title);
-  gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, grid);
+  gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, name);
+  gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, number);
+  gtk_widget_class_bind_template_child (widget_class, CallsContactsRow, call);
 }
+
 
 static void
 calls_contacts_row_init (CallsContactsRow *self)
 {
   gtk_widget_init_template (GTK_WIDGET (self));
+  calls_widget_only_tap (GTK_WIDGET (self));
+
+  self->bindings = g_binding_group_new ();
+  g_binding_group_bind_full (self->bindings, "display-name", self->name, "label", G_BINDING_SYNC_CREATE,
+                             calls_number_isolate_binding, NULL, NULL, NULL);
+  g_binding_group_bind (self->bindings, "display-name", self->avatar, "text", G_BINDING_SYNC_CREATE);
+
+  self->signals = g_signal_group_new (FOLKS_TYPE_INDIVIDUAL);
+  g_signal_group_connect_swapped (self->signals, "notify::phone-numbers", G_CALLBACK (update_numbers), self);
+  g_signal_group_connect_swapped (self->signals, "notify::avatar", G_CALLBACK (update_avatar), self);
 }
 
+
 GtkWidget *
-calls_contacts_row_new (FolksIndividual *item)
+calls_contacts_row_new (void)
 {
-  CallsContactsRow *self;
+  return g_object_new (CALLS_TYPE_CONTACTS_ROW, NULL);
+}
 
-  g_return_val_if_fail (FOLKS_IS_INDIVIDUAL (item), NULL);
 
-  self = g_object_new (CALLS_TYPE_CONTACTS_ROW, NULL);
-  self->item = g_object_ref (item);
+/* @item: (nullable): NULL when the list view has no use for the row */
+void
+calls_contacts_row_set_item (CallsContactsRow *self,
+                             FolksIndividual  *item)
+{
+  g_return_if_fail (CALLS_IS_CONTACTS_ROW (self));
+  g_return_if_fail (!item || FOLKS_IS_INDIVIDUAL (item));
 
-  g_object_bind_property (item, "display-name",
-                          self->title, "label",
-                          G_BINDING_SYNC_CREATE);
+  if (!g_set_object (&self->item, item))
+    return;
 
-  g_object_bind_property (item, "display-name",
-                          self->avatar, "text",
-                          G_BINDING_SYNC_CREATE);
-
-  g_signal_connect_object (item,
-                           "notify::phone-numbers",
-                           G_CALLBACK (phone_numbers_changed_cb),
-                           self, G_CONNECT_SWAPPED);
-
-  g_signal_connect_object (item,
-                           "notify::avatar",
-                           G_CALLBACK (avatar_changed_cb),
-                           self, G_CONNECT_SWAPPED);
-
-  avatar_changed_cb (self);
-  phone_numbers_changed_cb (self);
-
-  return GTK_WIDGET (self);
+  g_binding_group_set_source (self->bindings, item);
+  g_signal_group_set_target (self->signals, item);
+  update_numbers (self);
+  update_avatar (self);
 }
 
 

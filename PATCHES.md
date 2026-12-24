@@ -38,6 +38,13 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | tests: End the ringer test's timeout | Atoll | belongs to "Ring when the first of two calls is over" |
 | subprojects: Numbers from left to right | Atoll | the call display and the dial pad, in libcall-ui |
 | Keep phone numbers from left to right | Atoll | in a right-to-left language the "+" was at the end; `tests/test-number-direction.c` also checks that a number that is dialed or copied has no invisible marks |
+| Never call for a swipe over a button | Atoll | GTK takes a finger that moved for a tap as long as it is lifted above the same button |
+| call-details: Message, copy, add contact | Atoll | "Add contact" needs Contacts' action `new-contact-data`, which Purism's had and [ours](https://github.com/atoll-os/gnome-contacts) has again |
+| contacts-provider: Announce late numbers | Atoll | |
+| contacts: Letters, favorites, thumb search | Atoll | the letter rules come from our Contacts; the titles stay only with Priel |
+| main-window: Count the missed calls | Atoll | new key `missed-calls-seen` in the schema |
+| tests: The page with the contacts | Atoll | |
+| po: German for the contacts | Atoll | |
 
 ## libcall-ui
 
@@ -57,6 +64,14 @@ button that hangs up. `CALLS_TEST_SHOTS=DIR build/tests/call-window` writes pict
 `tests/test-history.c` has the history, the dial pad and the deletion from the database. None of it is
 tested on a phone yet. The pages are not swiped (no `PrielViewPager`): the rows of the history take that
 gesture, and the tabs are at the bottom already. In landscape the dial pad has to be scrolled, as before.
+
+`tests/test-contacts-page.c` has the contacts, in the whole main window with invented people (`tests/mock-individual.c`
+stands in for Folks). Their page is a list view: favorites, then a title for each letter. The title is a
+button that opens the letters (`calls-letter-dialog.c`), and with `PrielPinnedHeader` it stays at the top.
+The jump measures where the title is, because `priel_pinned_header_scroll_to ()` is not public; Contacts has
+the same code. The rows have no swipe: nothing is there to delete, and a swipe never calls. For the same
+reason every button and row that calls goes through `calls_widget_only_tap ()`. Xvfb has no touch, so the test
+only checks that it is in place.
 
 What the call window cannot do: place a second call while there is one (`calls-mm-origin.c`, the first one
 would have to be on hold before), and join calls.

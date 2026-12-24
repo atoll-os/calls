@@ -701,6 +701,101 @@ msgstr "Anrufen"
 msgid "Message"
 msgstr "Nachricht"
 
+#: data/org.gnome.Calls.gschema.xml
+msgid "When the missed calls were seen"
+msgstr "Wann die verpassten Anrufe gesehen wurden"
+
+#: data/org.gnome.Calls.gschema.xml
+msgid ""
+"The time in seconds since 1970 at which the history was looked at. Missed "
+"calls after it are counted on the button that leads to the history."
+msgstr ""
+"Der Zeitpunkt in Sekunden seit 1970, zu dem der Verlauf angesehen wurde. "
+"Spätere verpasste Anrufe werden an dem Knopf gezählt, der zum Verlauf führt."
+
+#: src/calls-contact.c
+msgid "Mobile"
+msgstr "Mobil"
+
+#: src/calls-contact.c
+msgid "Fax"
+msgstr "Fax"
+
+#: src/calls-contact.c
+msgid "Pager"
+msgstr "Funkrufempfänger"
+
+#: src/calls-contact.c
+msgid "Car"
+msgstr "Auto"
+
+#: src/calls-contact.c
+msgid "Home"
+msgstr "Privat"
+
+#: src/calls-contact.c
+msgid "Work"
+msgstr "Arbeit"
+
+#: src/calls-contacts-box.c
+msgid "Favorites"
+msgstr "Favoriten"
+
+#: src/calls-contacts-box.c
+msgid "Jump to Another Letter"
+msgstr "Zu einem anderen Buchstaben springen"
+
+#: src/calls-contacts-row.c
+msgid "Choose a Number to Call"
+msgstr "Eine Nummer zum Anrufen wählen"
+
+#: src/calls-letter-dialog.c
+msgid "Jump to"
+msgstr "Springen zu"
+
+#: src/ui/call-details.ui
+msgid "Copy Number"
+msgstr "Nummer kopieren"
+
+#: src/ui/call-details.ui
+msgid "Add Contact"
+msgstr "Kontakt hinzufügen"
+
+#: src/ui/contact-details.ui
+msgid "Contact"
+msgstr "Kontakt"
+
+#: src/ui/contact-details.ui
+msgid "Phone numbers"
+msgstr "Telefonnummern"
+
+#: src/ui/contact-details.ui
+msgid "Open in Contacts"
+msgstr "In Kontakte öffnen"
+
+#: src/ui/contacts-box.ui
+msgid "Search name or number"
+msgstr "Name oder Nummer suchen"
+
+#: src/ui/contacts-box.ui
+msgid "Search contacts"
+msgstr "Kontakte durchsuchen"
+
+#: src/ui/contacts-box.ui
+msgid "No Contacts"
+msgstr "Keine Kontakte"
+
+#: src/ui/contacts-box.ui
+msgid "Contacts that have a phone number are listed here"
+msgstr "Hier stehen Kontakte, die eine Telefonnummer haben"
+
+#: src/calls-contacts-row.c
+#, c-format
+msgid "%u number"
+msgid_plural "%u numbers"
+msgstr[0] "%u Nummer"
+msgstr[1] "%u Nummern"
+
 #~ msgid "Whether to present the main window on startup"
 #~ msgstr "Legt fest, ob beim Start das Hauptfenster angezeigt werden soll"
 

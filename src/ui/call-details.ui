@@ -66,6 +66,53 @@
                   </object>
                 </child>
                 <child>
+                  <object class="AdwWrapBox">
+                    <property name="align">0.5</property>
+                    <property name="child-spacing">6</property>
+                    <property name="line-spacing">6</property>
+                    <property name="margin-bottom">12</property>
+                    <child>
+                      <object class="GtkButton" id="message">
+                        <property name="visible">False</property>
+                        <property name="height-request">48</property>
+                        <property name="child">
+                          <object class="AdwButtonContent">
+                            <property name="icon-name">chat-message-new-symbolic</property>
+                            <property name="label" translatable="yes">Message</property>
+                          </object>
+                        </property>
+                        <signal name="clicked" handler="on_message_clicked" swapped="yes"/>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="copy">
+                        <property name="visible">False</property>
+                        <property name="height-request">48</property>
+                        <property name="child">
+                          <object class="AdwButtonContent">
+                            <property name="icon-name">edit-copy-symbolic</property>
+                            <property name="label" translatable="yes">Copy Number</property>
+                          </object>
+                        </property>
+                        <signal name="clicked" handler="on_copy_clicked" swapped="yes"/>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="add_contact">
+                        <property name="visible">False</property>
+                        <property name="height-request">48</property>
+                        <property name="child">
+                          <object class="AdwButtonContent">
+                            <property name="icon-name">contact-new-symbolic</property>
+                            <property name="label" translatable="yes">Add Contact</property>
+                          </object>
+                        </property>
+                        <signal name="clicked" handler="on_add_contact_clicked" swapped="yes"/>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
                   <object class="GtkListBox" id="calls">
                     <property name="selection-mode">none</property>
                     <style>

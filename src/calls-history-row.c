@@ -73,13 +73,10 @@ update_actions (CallsHistoryRow *self)
   CallsContactsProvider *provider = calls_manager_get_contacts_provider (calls_manager_get_default ());
   const char *target = calls_call_group_get_target (self->group);
   gboolean has_target = !STR_IS_NULL_OR_EMPTY (target);
-  g_autoptr (GAppInfo) sms = NULL;
-
-  if (has_target && g_strcmp0 (calls_call_group_get_protocol (self->group), "tel") == 0)
-    sms = g_app_info_get_default_for_uri_scheme ("sms");
+  gboolean is_phone = g_strcmp0 (calls_call_group_get_protocol (self->group), "tel") == 0;
 
   set_action_enabled (self, "copy-number", has_target);
-  set_action_enabled (self, "new-sms", !!sms);
+  set_action_enabled (self, "new-sms", has_target && is_phone && calls_can_write_message ());
   set_action_enabled (self, "new-contact",
                       self->contact &&
                       !calls_best_match_has_individual (self->contact) &&
@@ -350,6 +347,7 @@ calls_history_row_init (CallsHistoryRow *self)
   g_binding_group_bind (self->contact_bindings, "avatar", self->avatar, "custom-image", G_BINDING_SYNC_CREATE);
 
   add_touch (self);
+  calls_widget_only_tap (GTK_WIDGET (self->button));
 }
 
 

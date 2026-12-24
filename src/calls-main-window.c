@@ -27,6 +27,7 @@
 #include "calls-config.h"
 
 #include "calls-account-overview.h"
+#include "calls-call-group.h"
 #include "calls-contacts-box.h"
 #include "calls-in-app-notification.h"
 #include "calls-history-box.h"
@@ -34,6 +35,7 @@
 #include "calls-manager.h"
 #include "calls-new-call-box.h"
 #include "calls-origin.h"
+#include "calls-settings.h"
 #include "calls-ussd.h"
 #include "calls-util.h"
 #include "version.h"
@@ -52,12 +54,14 @@ struct _CallsMainWindow {
 
   AdwViewSwitcherTitle   *title_switcher;
   AdwViewStack           *main_stack;
+  AdwViewSwitcherBar     *switcher_bar;
 
   AdwBanner              *permanent_error_banner;
   AdwBanner              *call_banner;
 
   CallsAccountOverview   *account_overview;
   CallsNewCallBox        *new_call;
+  AdwViewStackPage       *recent_page;
 
   AdwDialog              *ussd_dialog;
   GtkStack               *ussd_stack;
@@ -329,6 +333,57 @@ state_changed_cb (CallsMainWindow *self,
 }
 
 
+/* Counts the missed calls that nobody has seen, on the button that leads to them */
+static void
+update_missed (CallsMainWindow *self)
+{
+  CallsSettings *settings = calls_settings_get_default ();
+  gint64 seen = calls_settings_get_missed_calls_seen (settings);
+  guint n = 0;
+
+  for (guint i = 0; i < g_list_model_get_n_items (self->record_store); i++) {
+    g_autoptr (CallsCallRecord) record = g_list_model_get_item (self->record_store, i);
+    g_autoptr (GDateTime) end = NULL;
+
+    g_object_get (record, "end", &end, NULL);
+    /* it still rings */
+    if (!end)
+      continue;
+    /* the new calls come first */
+    if (g_date_time_to_unix (end) <= seen)
+      break;
+    n += calls_call_record_get_kind (record) == CALLS_CALL_KIND_MISSED;
+  }
+
+  /* before the first look at the history: do not count all calls there ever were */
+  if (seen == 0 ||
+      (n > 0 && gtk_window_is_active (GTK_WINDOW (self)) &&
+       adw_view_stack_get_visible_child (self->main_stack) == adw_view_stack_page_get_child (self->recent_page))) {
+    calls_settings_set_missed_calls_seen (settings, g_get_real_time () / G_USEC_PER_SEC);
+    n = 0;
+  }
+
+  adw_view_stack_page_set_badge_number (self->recent_page, n);
+  adw_view_stack_page_set_needs_attention (self->recent_page, n > 0);
+}
+
+
+static void
+on_records_changed (CallsMainWindow *self,
+                    guint            position,
+                    guint            removed,
+                    guint            added)
+{
+  for (guint i = position; i < position + added; i++) {
+    g_autoptr (CallsCallRecord) record = g_list_model_get_item (self->record_store, i);
+
+    g_signal_connect_object (record, "notify::end", G_CALLBACK (update_missed), self, G_CONNECT_SWAPPED);
+  }
+
+  update_missed (self);
+}
+
+
 static void
 constructed (GObject *object)
 {
@@ -365,9 +420,17 @@ constructed (GObject *object)
   page = adw_view_stack_get_page (self->main_stack, widget);
   adw_view_stack_page_set_icon_name (page, "document-open-recent-symbolic");
   adw_view_stack_set_visible_child_name (self->main_stack, "recent");
+  self->recent_page = page;
+  g_signal_connect_object (self->record_store, "items-changed",
+                           G_CALLBACK (on_records_changed), self, G_CONNECT_SWAPPED);
+  g_signal_connect_object (self->main_stack, "notify::visible-child",
+                           G_CALLBACK (update_missed), self, G_CONNECT_SWAPPED);
+  g_signal_connect (self, "notify::is-active", G_CALLBACK (update_missed), NULL);
+  on_records_changed (self, 0, 0, g_list_model_get_n_items (self->record_store));
 
   // Add contacts box
   widget = calls_contacts_box_new ();
+  g_object_bind_property (self->switcher_bar, "reveal", widget, "narrow", G_BINDING_SYNC_CREATE);
   adw_view_stack_add_titled (self->main_stack, widget,
                              "contacts", _("Contacts"));
   page = adw_view_stack_get_page (self->main_stack, widget);
@@ -444,6 +507,7 @@ calls_main_window_class_init (CallsMainWindowClass *klass)
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/main-window.ui");
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, toast_overlay);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, main_stack);
+  gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, switcher_bar);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, permanent_error_banner);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, call_banner);
 

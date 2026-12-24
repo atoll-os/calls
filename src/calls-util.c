@@ -240,13 +240,77 @@ calls_number_isolate_binding (GBinding     *binding,
   return TRUE;
 }
 
+/* How far a finger may move and still tap. The lists around a button notice at half of that that they are
+ * scrolled or swiped */
+#define TAP_DISTANCE 16
+
+
+static void
+on_finger_moved (GtkGesture *gesture,
+                 double      x,
+                 double      y)
+{
+  if (x * x + y * y > TAP_DISTANCE * TAP_DISTANCE)
+    gtk_gesture_set_state (gesture, GTK_EVENT_SEQUENCE_CLAIMED);
+}
+
+
+/**
+ * calls_widget_only_tap:
+ * @widget: A button or row that calls
+ *
+ * For GTK a finger taps as long as it leaves the glass above the widget where it came down, however far
+ * it moved in between. That must not call: with this only a finger that rests does.
+ */
+void
+calls_widget_only_tap (GtkWidget *widget)
+{
+  GtkGesture *gesture = gtk_gesture_drag_new ();
+
+  gtk_gesture_single_set_touch_only (GTK_GESTURE_SINGLE (gesture), TRUE);
+  gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (gesture), GTK_PHASE_CAPTURE);
+  g_signal_connect (gesture, "drag-update", G_CALLBACK (on_finger_moved), NULL);
+  gtk_widget_add_controller (widget, GTK_EVENT_CONTROLLER (gesture));
+}
+
+
+/* Whether there is an app for messages */
+gboolean
+calls_can_write_message (void)
+{
+  g_autoptr (GAppInfo) app = g_app_info_get_default_for_uri_scheme ("sms");
+
+  return !!app;
+}
+
+
+/**
+ * calls_write_message:
+ * @widget: Where the user asked for it
+ * @number: A phone number
+ *
+ * Opens a message to @number in the app for messages.
+ */
+void
+calls_write_message (GtkWidget  *widget,
+                     const char *number)
+{
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GdkAppLaunchContext) context = gdk_display_get_app_launch_context (gtk_widget_get_display (widget));
+  g_autofree char *uri = g_strdup_printf ("sms:%s", number);
+
+  if (!g_app_info_launch_default_for_uri (uri, G_APP_LAUNCH_CONTEXT (context), &error))
+    g_warning ("Could not launch sms URI handler: %s", error->message);
+}
+
 /**
  * calls_number_matches_digits:
  * @number: a phone number
  * @typed: what was typed on a dial pad
  *
  * Whether @typed is a part of @number, as it is or without the zeros at its
- * start: "0171" is a part of "+49171".
+ * start: "0171" is a part of "+49171". What was typed with a country code also fits a number that was
+ * saved without one.
  */
 gboolean
 calls_number_matches_digits (const char *number,
@@ -277,8 +341,20 @@ calls_number_matches_digits (const char *number,
   if (!*significant || wanted->len < 2)
     return FALSE;
 
-  return strstr (digits->str, wanted->str) ||
-         (strlen (significant) >= 2 && strstr (digits->str, significant));
+  if (strstr (digits->str, wanted->str) ||
+      (strlen (significant) >= 2 && strstr (digits->str, significant)))
+    return TRUE;
+
+  /* typed with a country code, and saved without one: nobody knows how long the code is */
+  if (digits->str[0] != '0' || digits->str[1] == '0' ||
+      !(strchr (typed, '+') || g_str_has_prefix (wanted->str, "00")))
+    return FALSE;
+  for (gsize code = 1; code <= 3 && strlen (significant) >= code + 3; code++) {
+    if (g_str_has_prefix (digits->str + 1, significant + code))
+      return TRUE;
+  }
+
+  return FALSE;
 }
 
 
