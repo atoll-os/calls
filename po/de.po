@@ -796,6 +796,65 @@ msgid_plural "%u numbers"
 msgstr[0] "%u Nummer"
 msgstr[1] "%u Nummern"
 
+#: src/ui/preferences-dialog.ui
+msgid "Blocked Numbers"
+msgstr "Blockierte Nummern"
+
+#: src/ui/preferences-dialog.ui
+msgid "Their calls are declined without a sound and only shown in the history. To block a number, open the details of a call or a contact."
+msgstr "Ihre Anrufe werden lautlos abgelehnt und stehen nur im Verlauf. Zum Blockieren einer Nummer die Details eines Anrufs oder Kontakts öffnen."
+
+#: src/ui/preferences-dialog.ui
+msgid "No blocked numbers"
+msgstr "Keine blockierten Nummern"
+
+#: src/ui/preferences-dialog.ui
+msgid "Block Withheld Numbers"
+msgstr "Unterdrückte Nummern blockieren"
+
+#: src/ui/preferences-dialog.ui
+msgid "Also decline calls that do not show a number"
+msgstr "Auch Anrufe ohne angezeigte Nummer ablehnen"
+
+#: src/ui/main-window.ui
+msgid "_Preferences"
+msgstr "_Einstellungen"
+
+#: src/calls-preferences-dialog.c
+#: src/calls-contact-details.c
+#: src/calls-call-details.c
+msgid "Unblock"
+msgstr "Freigeben"
+
+#: src/calls-main-window.c
+#, c-format
+msgid "Number blocked"
+msgid_plural "%u numbers blocked"
+msgstr[0] "Blockiert"
+msgstr[1] "%u Nummern blockiert"
+
+#: src/calls-main-window.c
+#, c-format
+msgid "Number unblocked"
+msgid_plural "%u numbers unblocked"
+msgstr[0] "Freigegeben"
+msgstr[1] "%u Nummern freigegeben"
+
+#: src/calls-call-group.c
+#: src/calls-contact-details.c
+msgid "Blocked"
+msgstr "Blockiert"
+
+#: src/calls-contact-details.c
+#, c-format
+msgid "%s · Blocked"
+msgstr "%s · Blockiert"
+
+#: src/ui/call-details.ui
+#: src/calls-contact-details.c
+msgid "Block"
+msgstr "Blockieren"
+
 #~ msgid "Whether to present the main window on startup"
 #~ msgstr "Legt fest, ob beim Start das Hauptfenster angezeigt werden soll"
 

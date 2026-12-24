@@ -20,6 +20,7 @@ src/calls-history-row.c
 src/calls-letter-dialog.c
 src/calls-main-window.c
 src/calls-notifier.c
+src/calls-preferences-dialog.c
 src/ui/account-overview.ui
 src/ui/call-details.ui
 src/ui/history-row.ui
@@ -32,6 +33,7 @@ src/ui/history-box.ui
 src/ui/main-window.ui
 src/ui/new-call-box.ui
 src/ui/new-call-header-bar.ui
+src/ui/preferences-dialog.ui
 plugins/provider/dummy/dummy.plugin.in.in
 plugins/provider/mm/mm.plugin.in.in
 plugins/provider/mm/calls-mm-call.c
