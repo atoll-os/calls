@@ -530,6 +530,7 @@ test_jump (void)
     GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (scrolled_window));
     GtkWidget *pinned = find (box, PRIEL_TYPE_PINNED_HEADER);
     GtkWidget *title;
+    graphene_rect_t after;
 
     gtk_adjustment_set_value (adjustment, gtk_adjustment_get_value (adjustment) + 20);
     spin (200);
@@ -538,6 +539,18 @@ test_jump (void)
     g_assert_true (gtk_widget_compute_bounds (title, scrolled_window, &bounds));
     g_assert_cmpfloat (bounds.origin.y, >=, 0);
     g_assert_cmpfloat (bounds.origin.y, <, 40);
+
+    /* and it is the right one, where it was, when a contact comes in above */
+    g_assert_true (gtk_widget_compute_bounds (gtk_widget_get_parent (row), scrolled_window, &bounds));
+    mock_individual_set_numbers (without_number, "cell:+4915550199");
+    spin (400);
+    g_assert_nonnull (find_text (gtk_widget_get_next_sibling (gtk_widget_get_first_child (pinned)), "L"));
+    row = find_row (box, "Lena Fischer");
+    g_assert_nonnull (row);
+    g_assert_true (gtk_widget_compute_bounds (gtk_widget_get_parent (row), scrolled_window, &after));
+    g_assert_cmpfloat_with_epsilon (after.origin.y, bounds.origin.y, 1);
+    mock_individual_set_numbers (without_number, NULL);
+    spin (400);
   }
 #endif
 
