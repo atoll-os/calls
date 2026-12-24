@@ -665,6 +665,63 @@ test_call_details (void)
 }
 
 
+static AdwAvatar *
+get_avatar (GtkWidget *row)
+{
+  return ADW_AVATAR (find (row, ADW_TYPE_AVATAR));
+}
+
+
+/* The list keeps small copies of the photos, and a row never has the one of somebody else */
+static void
+test_photo (void)
+{
+  g_autofree char *path = g_build_filename (g_get_user_data_dir (), "photo.png", NULL);
+  g_autoptr (GBytes) bytes = g_bytes_new_take (g_malloc0 (1000 * 500 * 4), 1000 * 500 * 4);
+  g_autoptr (GdkTexture) photo = gdk_memory_texture_new (1000, 500, GDK_MEMORY_DEFAULT, bytes, 1000 * 4);
+  FolksIndividual *with = mock_individual_new ("Aaron Photo", TRUE, "cell:+4915550121");
+  g_autoptr (FolksIndividual) without = mock_individual_new ("Aaron Plain", TRUE, "cell:+4915550122");
+  g_autoptr (GtkWidget) row = g_object_ref_sink (calls_contacts_row_new ());
+  GtkWidget *window = gtk_window_new ();
+  GdkPaintable *picture;
+  int size;
+
+  g_assert_true (gdk_texture_save_to_png (photo, path));
+  mock_individual_set_avatar (MOCK_INDIVIDUAL (with), path);
+  gtk_window_set_child (GTK_WINDOW (window), row);
+  gtk_window_present (GTK_WINDOW (window));
+  spin (100);
+
+  /* the row is for somebody else before the photo is there */
+  calls_contacts_row_set_item (CALLS_CONTACTS_ROW (row), with);
+  g_assert_null (adw_avatar_get_custom_image (get_avatar (row)));
+  calls_contacts_row_set_item (CALLS_CONTACTS_ROW (row), without);
+  spin (500);
+  g_assert_null (adw_avatar_get_custom_image (get_avatar (row)));
+
+  calls_contacts_row_set_item (CALLS_CONTACTS_ROW (row), with);
+  spin (500);
+  picture = adw_avatar_get_custom_image (get_avatar (row));
+  g_assert_nonnull (picture);
+  size = adw_avatar_get_size (get_avatar (row)) * gtk_widget_get_scale_factor (row);
+  g_assert_cmpint (gdk_paintable_get_intrinsic_height (picture), ==, size);
+  g_assert_cmpint (gdk_paintable_get_intrinsic_width (picture), ==, 2 * size);
+
+  /* the second time it is there at once */
+  calls_contacts_row_set_item (CALLS_CONTACTS_ROW (row), without);
+  g_assert_null (adw_avatar_get_custom_image (get_avatar (row)));
+  calls_contacts_row_set_item (CALLS_CONTACTS_ROW (row), with);
+  g_assert_true (adw_avatar_get_custom_image (get_avatar (row)) == picture);
+
+  mock_individual_set_avatar (MOCK_INDIVIDUAL (with), NULL);
+  g_assert_null (adw_avatar_get_custom_image (get_avatar (row)));
+
+  calls_contacts_row_set_item (CALLS_CONTACTS_ROW (row), NULL);
+  gtk_window_destroy (GTK_WINDOW (window));
+  g_object_unref (with);
+}
+
+
 /* In a toast of @widget */
 static void
 undo (GtkWidget *widget)
@@ -1001,6 +1058,7 @@ main (int   argc,
   g_test_add_func ("/Calls/Contacts/jump", test_jump);
   g_test_add_func ("/Calls/Contacts/missed", test_missed);
   g_test_add_func ("/Calls/Contacts/call_details", test_call_details);
+  g_test_add_func ("/Calls/Contacts/photo", test_photo);
   g_test_add_func ("/Calls/Contacts/block_call", test_block_call);
   g_test_add_func ("/Calls/Contacts/block_contact", test_block_contact);
   g_test_add_func ("/Calls/Contacts/preferences", test_preferences);

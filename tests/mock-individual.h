@@ -26,6 +26,8 @@ void             mock_individual_set_favourite (MockIndividual *self,
                                                 gboolean        favourite);
 void             mock_individual_set_numbers   (MockIndividual *self,
                                                 const char     *numbers);
+void             mock_individual_set_avatar    (MockIndividual *self,
+                                                const char     *path);
 /* Who the contacts provider knows from its start on */
 void             mock_individuals_add          (FolksIndividual *individual);
 

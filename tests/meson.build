@@ -143,6 +143,7 @@ mock_individual_link_args = [
   '-Wl,--wrap=folks_individual_aggregator_get_individuals',
   '-Wl,--wrap=folks_individual_get_display_name',
   '-Wl,--wrap=folks_individual_get_id',
+  '-Wl,--wrap=folks_avatar_details_get_avatar',
   '-Wl,--wrap=folks_favourite_details_get_is_favourite',
 ]
 
