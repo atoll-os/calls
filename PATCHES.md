@@ -47,6 +47,12 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | po: German for the contacts | Atoll | |
 | contacts: Keep the right letter at the top | Atoll | GTK 4.24 leaves the start of a shown header as it was when a contact comes in above it; only with Priel |
 | tests: Mock the contacts under LTO too | Atoll | belongs to "tests: The page with the contacts"; Debian builds with `-flto` |
+| emergency-call-types: No list, no numbers | Atoll | |
+| manager: Decline the calls of blocked numbers | Atoll | see "Blocked numbers" |
+| Block a number, and see which ones are blocked | Atoll | `app.preferences` as in upstream's draft [!690](https://gitlab.gnome.org/GNOME/calls/-/merge_requests/690) |
+| po: German for blocked numbers | Atoll | |
+| contacts-row: Load photos in a thread, keep small | Atoll | the history and the dial pad's suggestions still load a photo in full size (`calls_best_match_get_avatar ()`) |
+| subprojects: The dial pad does not call for a swipe | Atoll | in libcall-ui |
 
 ## libcall-ui
 
@@ -75,9 +81,44 @@ the same code. The rows have no swipe: nothing is there to delete, and a swipe n
 reason every button and row that calls goes through `calls_widget_only_tap ()`. Xvfb has no touch, so the test
 only checks that it is in place.
 
-What the call window cannot do: place a second call while there is one (`calls-mm-origin.c`, the first one
-would have to be on hold before), and join calls.
+## Blocked numbers
+
+`calls-blocklist.c` decides, and `CallsManager` asks it before it tells anyone of a call. Upstream has a draft
+from 2023 for the same place ([!588](https://gitlab.gnome.org/GNOME/calls/-/merge_requests/588): plugins that
+decide, without a list and without a user interface); if it comes, `calls_blocklist_decide ()` can become one of
+them.
+
+- Numbers are compared as a whole, with a country code where that is certain (libphonenumber). A number without
+  a country code is one of the network's country for a call, and of the SIM's country in the list.
+- Emergency numbers can't be blocked: the ones of 3GPP TS 22.101, of the SIM, and of the countries of the SIM and
+  the network. For two hours after an emergency call nobody is declined, as on Android.
+- While something is blocked, a call without a number waits up to a second for it.
+- The caller hears that the call was declined, or gets the mailbox: the network decides that.
+- The history database is version 3 (column `blocked`). `tests/test-blocklist.c` opens one of version 2. An older
+  Calls reads the new database too, tried with the one of `+atoll6`; it shows blocked calls as missed.
+- libgom 0.5.6 begins an update with the step to the version that a database has already
+  (`gom_repository_migrate_cb ()`), so `calls-record-store.c` has its own steps. Upstream (libgom, file by hand).
+
+## Not there
+
+**Mailbox.** A long press on 1 could call it, but ModemManager 1.24 names no mailbox number, neither on D-Bus nor
+in libmm-glib. It would need a number that the user or a list keeps.
+
+**A second call.** Answering one that comes in, holding and switching are there (`calls-mm-call.c`,
+`calls-call-window.c`), not tested with a modem. Missing:
+
+- Modem and network: with GSM and VoLTE the network has to offer call waiting and hold, and with VoLTE the modem has
+  to pass the states of both calls on. Nobody has tried that on the OnePlus 6T.
+- ModemManager has what is needed: `CallWaitingSetup`, `HoldAndAccept`, `HangupAndAccept`, `Transfer`,
+  `JoinMultiparty`.
+- Calls turns call waiting off in the network at every start (`call_waiting_query_cb ()`), from the time when it
+  could not show a second call. So the second caller gets a busy tone. It would have to leave that alone, or offer a
+  setting.
+- `dial ()` in `calls-mm-origin.c` does nothing while there is a call. It would have to hold the first one and wait
+  for that.
+- The call window needs a button that leads to the dial pad and the contacts for a second call, one to join both,
+  and "hang up and answer" for a call that waits.
 
 Planned, taken as ideas from VibeOS's dialer (its code only up to the MIT-licensed `6f1972ca`):
-call recording with a voicemail button in the history, blocked numbers, tones while dialling,
+call recording with a voicemail button in the history, tones while dialling,
 and giving up on a ring step that hangs.
