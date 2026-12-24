@@ -697,10 +697,6 @@ msgstr "Letzte Anrufe"
 msgid "Call"
 msgstr "Anrufen"
 
-#: src/calls-history-row.c:178
-msgid "Message"
-msgstr "Nachricht"
-
 #~ msgid "Whether to present the main window on startup"
 #~ msgstr "Legt fest, ob beim Start das Hauptfenster angezeigt werden soll"
 
