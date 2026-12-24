@@ -53,6 +53,8 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | po: German for blocked numbers | Atoll | |
 | contacts-row: Load photos in a thread, keep small | Atoll | the history and the dial pad's suggestions still load a photo in full size (`calls_best_match_get_avatar ()`) |
 | subprojects: The dial pad does not call for a swipe | Atoll | in libcall-ui |
+| main-window: The menu is a sheet when narrow | Atoll | only with Priel; the order and the words are those of all of Atoll's apps |
+| po: German for the main menu | Atoll | |
 
 ## libcall-ui
 
