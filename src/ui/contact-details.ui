@@ -51,15 +51,30 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton" id="open">
-                    <property name="halign">center</property>
+                  <object class="AdwWrapBox">
+                    <property name="align">0.5</property>
+                    <property name="child-spacing">6</property>
+                    <property name="line-spacing">6</property>
                     <property name="margin-top">12</property>
-                    <property name="height-request">48</property>
-                    <property name="label" translatable="yes">Open in Contacts</property>
-                    <signal name="clicked" handler="on_open_clicked" swapped="yes"/>
-                    <style>
-                      <class name="flat"/>
-                    </style>
+                    <child>
+                      <object class="GtkButton" id="open">
+                        <property name="height-request">48</property>
+                        <property name="label" translatable="yes">Open in Contacts</property>
+                        <signal name="clicked" handler="on_open_clicked" swapped="yes"/>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="block">
+                        <property name="height-request">48</property>
+                        <signal name="clicked" handler="on_block_clicked" swapped="yes"/>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

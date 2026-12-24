@@ -11,6 +11,7 @@
 
 #include "calls-config.h"
 
+#include "calls-blocklist.h"
 #include "calls-call-details.h"
 #include "calls-call-group.h"
 #include "calls-call-record.h"
@@ -22,6 +23,7 @@
 #include "calls-letter-dialog.h"
 #include "calls-main-window.h"
 #include "calls-manager.h"
+#include "calls-preferences-dialog.h"
 #include "calls-settings.h"
 #include "mock-individual.h"
 
@@ -120,6 +122,26 @@ find_text (GtkWidget  *widget,
 
   for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child)) {
     GtkWidget *found = find_text (child, text);
+
+    if (found)
+      return found;
+  }
+
+  return NULL;
+}
+
+
+/* A button with exactly that label */
+static GtkWidget *
+find_button (GtkWidget  *widget,
+             const char *label)
+{
+  if (GTK_IS_BUTTON (widget) && gtk_widget_get_mapped (widget) &&
+      g_strcmp0 (gtk_button_get_label (GTK_BUTTON (widget)), label) == 0)
+    return widget;
+
+  for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child)) {
+    GtkWidget *found = find_button (child, label);
 
     if (found)
       return found;
@@ -582,6 +604,7 @@ test_missed (void)
   g_autoptr (CallsCallRecord) missed = new_record (2, TRUE, FALSE, now);
   g_autoptr (CallsCallRecord) answered = new_record (3, TRUE, TRUE, now);
   g_autoptr (CallsCallRecord) ringing = new_record (4, TRUE, FALSE, NULL);
+  g_autoptr (CallsCallRecord) blocked = new_record (5, TRUE, FALSE, now);
   GtkWidget *window;
   AdwViewStackPage *page;
 
@@ -598,6 +621,9 @@ test_missed (void)
   g_list_store_insert (records, 0, missed);
   g_list_store_insert (records, 0, answered);
   g_list_store_insert (records, 0, ringing);
+  /* the user does not want to know of this one */
+  g_object_set (blocked, "blocked", TRUE, NULL);
+  g_list_store_insert (records, 0, blocked);
   g_assert_cmpuint (adw_view_stack_page_get_badge_number (page), ==, 1);
   g_object_set (ringing, "end", now, NULL);
   g_assert_cmpuint (adw_view_stack_page_get_badge_number (page), ==, 2);
@@ -639,6 +665,159 @@ test_call_details (void)
 }
 
 
+/* In a toast of @widget */
+static void
+undo (GtkWidget *widget)
+{
+  click (find_text (find (widget, g_type_from_name ("AdwToastWidget")), "Undo"));
+}
+
+
+static AdwDialog *
+show_call (GtkWidget  *window,
+           const char *number)
+{
+  g_autoptr (GPtrArray) records = g_ptr_array_new_with_free_func (g_object_unref);
+  g_autoptr (GDateTime) now = g_date_time_new_now_local ();
+  g_autoptr (CallsCallGroup) group = NULL;
+  AdwDialog *dialog;
+
+  g_ptr_array_add (records, new_record (1, TRUE, FALSE, now));
+  g_object_set (g_ptr_array_index (records, 0), "target", number, NULL);
+  group = calls_call_group_new (records);
+  dialog = calls_call_details_new (group);
+  adw_dialog_present (dialog, window);
+  spin (300);
+
+  return dialog;
+}
+
+
+/* From the details of a call, and back */
+static void
+test_block_call (void)
+{
+  GtkWidget *window = new_window (NULL, 360, 720);
+  AdwDialog *dialog = show_call (window, "+4915550177");
+
+  g_assert_null (find_text (GTK_WIDGET (dialog), "Unblock"));
+  click (find_text (GTK_WIDGET (dialog), "Block"));
+  g_assert_null (get_dialog (window));
+  g_assert_true (calls_blocklist_contains ("+4915550177"));
+  g_assert_false (calls_blocklist_contains ("+4915550178"));
+  undo (window);
+  g_assert_false (calls_blocklist_contains ("+4915550177"));
+
+  calls_blocklist_add ("+4915550177");
+  dialog = show_call (window, "+4915550177");
+  click (find_text (GTK_WIDGET (dialog), "Unblock"));
+  g_assert_false (calls_blocklist_contains ("+4915550177"));
+  undo (window);
+  g_assert_true (calls_blocklist_contains ("+4915550177"));
+  calls_blocklist_remove ("+4915550177");
+
+  /* not for the ones that help, and not without a number */
+  dialog = show_call (window, "112");
+  g_assert_nonnull (find_text (GTK_WIDGET (dialog), "Copy Number"));
+  g_assert_null (find_text (GTK_WIDGET (dialog), "Block"));
+  adw_dialog_force_close (dialog);
+  dialog = show_call (window, NULL);
+  g_assert_null (find_text (GTK_WIDGET (dialog), "Block"));
+
+  close_window (window);
+}
+
+
+/* All numbers of a contact at once. To undo it leaves the ones that were blocked before */
+static void
+test_block_contact (void)
+{
+  GtkWidget *window = new_window (NULL, 360, 720);
+  GtkWidget *box = show_contacts (window);
+  GtkWidget *dialog;
+
+  calls_blocklist_add ("+4915550101");
+  activate_row (box, "Jonas Petersen");
+  dialog = GTK_WIDGET (get_dialog (window));
+  g_assert_nonnull (find_text (dialog, "Mobile · Blocked"));
+  g_assert_null (find_text (dialog, "Work · Blocked"));
+  g_assert_null (find_text (dialog, "Unblock"));
+  click (find_button (dialog, "Block"));
+  g_assert_true (calls_blocklist_contains ("+493023125060"));
+  g_assert_true (calls_blocklist_contains ("+494023125061"));
+  g_assert_nonnull (find_text (window, "2 numbers blocked"));
+  undo (window);
+  g_assert_false (calls_blocklist_contains ("+493023125060"));
+  g_assert_false (calls_blocklist_contains ("+494023125061"));
+  g_assert_true (calls_blocklist_contains ("+4915550101"));
+
+  calls_blocklist_add ("+493023125060");
+  calls_blocklist_add ("+494023125061");
+  activate_row (box, "Jonas Petersen");
+  dialog = GTK_WIDGET (get_dialog (window));
+  g_assert_nonnull (find_text (dialog, "Work · Blocked"));
+  click (find_button (dialog, "Unblock"));
+  g_assert_false (calls_blocklist_contains ("+493023125060"));
+  g_assert_false (calls_blocklist_contains ("+494023125061"));
+  g_assert_false (calls_blocklist_contains ("+4915550101"));
+
+  close_window (window);
+}
+
+
+static guint
+count_buttons (GtkWidget  *widget,
+               const char *label)
+{
+  guint n = GTK_IS_BUTTON (widget) && g_strcmp0 (gtk_button_get_label (GTK_BUTTON (widget)), label) == 0;
+
+  for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child))
+    n += count_buttons (child, label);
+
+  return n;
+}
+
+
+/* The list of the blocked numbers */
+static void
+test_preferences (void)
+{
+  CallsSettings *settings = calls_settings_get_default ();
+  /* Xvfb takes 10 px of a window, and libadwaita's dialog needs 360 */
+  GtkWidget *window = new_window (NULL, 370, 720);
+  AdwDialog *dialog = calls_preferences_dialog_new ();
+  GtkWidget *row;
+
+  adw_dialog_present (dialog, window);
+  spin (300);
+  g_assert_nonnull (find_text (GTK_WIDGET (dialog), "No blocked numbers"));
+
+  calls_blocklist_add ("+4915550102");
+  calls_blocklist_add ("+4915550177");
+  spin (300);
+  g_assert_null (find_text (GTK_WIDGET (dialog), "No blocked numbers"));
+  row = gtk_widget_get_ancestor (find_text (GTK_WIDGET (dialog), "+4915550102"), ADW_TYPE_ACTION_ROW);
+  g_assert_nonnull (find_text (GTK_WIDGET (dialog), "+4915550177"));
+
+  click (find_button (row, "Unblock"));
+  g_assert_false (calls_blocklist_contains ("+4915550102"));
+  g_assert_true (calls_blocklist_contains ("+4915550177"));
+  g_assert_cmpuint (count_buttons (GTK_WIDGET (dialog), "Unblock"), ==, 1);
+  undo (GTK_WIDGET (dialog));
+  g_assert_true (calls_blocklist_contains ("+4915550102"));
+  g_assert_cmpuint (count_buttons (GTK_WIDGET (dialog), "Unblock"), ==, 2);
+
+  g_assert_false (calls_settings_get_block_withheld (settings));
+  adw_switch_row_set_active (ADW_SWITCH_ROW (find (GTK_WIDGET (dialog), ADW_TYPE_SWITCH_ROW)), TRUE);
+  g_assert_true (calls_settings_get_block_withheld (settings));
+  adw_switch_row_set_active (ADW_SWITCH_ROW (find (GTK_WIDGET (dialog), ADW_TYPE_SWITCH_ROW)), FALSE);
+
+  calls_blocklist_remove ("+4915550102");
+  calls_blocklist_remove ("+4915550177");
+  close_window (window);
+}
+
+
 static void
 save_picture (GtkWidget  *window,
               const char *name)
@@ -667,7 +846,7 @@ static void
 test_pictures (void)
 {
   static const struct { const char *name; int width, height; double text; gboolean dark; } looks[] = {
-    { "phone", 360, 780, 1.0, FALSE }, { "phone-dark", 360, 780, 1.0, TRUE }, { "phone-large", 360, 780, 1.5, FALSE },
+    { "phone", 370, 780, 1.0, FALSE }, { "phone-dark", 370, 780, 1.0, TRUE }, { "phone-large", 370, 780, 1.5, FALSE },
     { "landscape", 780, 360, 1.0, FALSE }, { "landscape-large", 780, 360, 1.5, FALSE }, { "wide", 1000, 700, 1.0, FALSE },
   };
 
@@ -680,7 +859,10 @@ test_pictures (void)
     GtkWidget *window, *box;
 #define NAME(what) g_strdup_printf ("%s-%s", looks[i].name, what)
     g_autofree char *list = NAME ("list"), *found = NAME ("search"), *contact = NAME ("contact"),
-                    *letters = NAME ("letters"), *scrolled = NAME ("scrolled"), *call = NAME ("call");
+                    *letters = NAME ("letters"), *scrolled = NAME ("scrolled"), *call = NAME ("call"),
+                    *blocked = NAME ("blocked"), *preferences = NAME ("preferences"), *recent = NAME ("recent");
+    g_autoptr (GListStore) history = g_list_store_new (CALLS_TYPE_CALL_RECORD);
+    g_autoptr (GDateTime) today = g_date_time_new_now_local ();
     g_autoptr (GPtrArray) records = g_ptr_array_new_with_free_func (g_object_unref);
     g_autoptr (GDateTime) now = g_date_time_new_now_local ();
     g_autoptr (CallsCallGroup) group = NULL;
@@ -706,7 +888,27 @@ test_pictures (void)
     group = calls_call_group_new (records);
     adw_dialog_present (calls_call_details_new (group), window);
     save_picture (window, call);
+    click (find_text (GTK_WIDGET (get_dialog (window)), _("Block")));
+    save_picture (window, blocked);
+    calls_blocklist_add ("+4915550106");
+    adw_dialog_present (calls_preferences_dialog_new (), window);
+    save_picture (window, preferences);
     close_window (window);
+
+    for (guint j = 0; j < 4; j++) {
+      static const char * const numbers[] = { "+4915550102", "+4915550106", "+4915550177", "+4915550108" };
+      g_autoptr (GDateTime) end = g_date_time_add_minutes (today, -(int) j);
+      g_autoptr (CallsCallRecord) record = new_record (j + 1, j != 3, j == 0, end);
+
+      g_object_set (record, "target", numbers[j], "blocked", j == 1, NULL);
+      g_list_store_append (history, record);
+    }
+    window = new_window (history, looks[i].width, looks[i].height);
+    adw_view_stack_set_visible_child_name (get_pages (window), "recent");
+    save_picture (window, recent);
+    close_window (window);
+    calls_blocklist_remove ("+4915550106");
+    calls_blocklist_remove ("+4915550177");
   }
 }
 
@@ -799,6 +1001,9 @@ main (int   argc,
   g_test_add_func ("/Calls/Contacts/jump", test_jump);
   g_test_add_func ("/Calls/Contacts/missed", test_missed);
   g_test_add_func ("/Calls/Contacts/call_details", test_call_details);
+  g_test_add_func ("/Calls/Contacts/block_call", test_block_call);
+  g_test_add_func ("/Calls/Contacts/block_contact", test_block_contact);
+  g_test_add_func ("/Calls/Contacts/preferences", test_preferences);
   g_test_add_func ("/Calls/Contacts/pictures", test_pictures);
 
   return g_test_run ();

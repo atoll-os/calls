@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="CallsPreferencesDialog" parent="AdwPreferencesDialog">
+    <child>
+      <object class="AdwPreferencesPage">
+        <child>
+          <object class="AdwPreferencesGroup" id="numbers">
+            <property name="title" translatable="yes">Blocked Numbers</property>
+            <property name="description" translatable="yes">Their calls are declined without a sound and only shown in the history. To block a number, open the details of a call or a contact.</property>
+            <child>
+              <object class="AdwActionRow" id="no_numbers">
+                <property name="title" translatable="yes">No blocked numbers</property>
+                <style>
+                  <class name="dim-label"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <child>
+              <object class="AdwSwitchRow" id="withheld">
+                <property name="title" translatable="yes">Block Withheld Numbers</property>
+                <property name="subtitle" translatable="yes">Also decline calls that do not show a number</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

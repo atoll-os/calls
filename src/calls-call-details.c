@@ -7,6 +7,7 @@
 #include "calls-config.h"
 
 #include "calls-best-match.h"
+#include "calls-blocklist.h"
 #include "calls-call-details.h"
 #include "calls-manager.h"
 #include "calls-util.h"
@@ -21,19 +22,21 @@
  */
 
 struct _CallsCallDetails {
-  AdwDialog       parent_instance;
+  AdwDialog         parent_instance;
 
-  AdwAvatar      *avatar;
-  GtkLabel       *name;
-  GtkLabel       *number;
-  GtkButton      *call;
-  GtkWidget      *message;
-  GtkWidget      *copy;
-  GtkWidget      *add_contact;
-  GtkListBox     *calls;
+  AdwAvatar        *avatar;
+  GtkLabel         *name;
+  GtkLabel         *number;
+  GtkButton        *call;
+  GtkWidget        *message;
+  GtkWidget        *copy;
+  GtkWidget        *add_contact;
+  GtkWidget        *block;
+  AdwButtonContent *block_content;
+  GtkListBox       *calls;
 
-  CallsBestMatch *contact;
-  char           *target;
+  CallsBestMatch   *contact;
+  char             *target;
 };
 
 G_DEFINE_TYPE (CallsCallDetails, calls_call_details, ADW_TYPE_DIALOG)
@@ -66,6 +69,18 @@ on_add_contact_clicked (CallsCallDetails *self)
 {
   calls_contacts_provider_add_new_contact (calls_manager_get_contacts_provider (calls_manager_get_default ()),
                                            self->target);
+  adw_dialog_close (ADW_DIALOG (self));
+}
+
+
+static void
+on_block_clicked (CallsCallDetails *self)
+{
+  const char *numbers[] = { self->target, NULL };
+
+  gtk_widget_activate_action (GTK_WIDGET (self),
+                              calls_blocklist_contains (self->target) ? "win.unblock" : "win.block",
+                              "^as", numbers);
   adw_dialog_close (ADW_DIALOG (self));
 }
 
@@ -162,6 +177,9 @@ calls_call_details_class_init (CallsCallDetailsClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, message);
   gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, copy);
   gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, add_contact);
+  gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, block);
+  gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, block_content);
+  gtk_widget_class_bind_template_callback (widget_class, on_block_clicked);
   gtk_widget_class_bind_template_callback (widget_class, on_message_clicked);
   gtk_widget_class_bind_template_callback (widget_class, on_copy_clicked);
   gtk_widget_class_bind_template_callback (widget_class, on_add_contact_clicked);
@@ -224,6 +242,12 @@ calls_call_details_new (CallsCallGroup *group)
     gtk_widget_set_visible (self->add_contact,
                             !calls_best_match_has_individual (self->contact) &&
                             calls_contacts_provider_get_can_add_contacts (provider));
+    if (calls_blocklist_contains (target)) {
+      gtk_widget_set_visible (self->block, TRUE);
+      adw_button_content_set_label (self->block_content, _("Unblock"));
+    } else {
+      gtk_widget_set_visible (self->block, calls_blocklist_can_block (target));
+    }
   }
 
   for (guint i = 0; i < calls_call_group_get_n_records (group); i++)

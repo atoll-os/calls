@@ -27,6 +27,7 @@
 #include "calls-config.h"
 
 #include "calls-account-overview.h"
+#include "calls-blocklist.h"
 #include "calls-call-group.h"
 #include "calls-contacts-box.h"
 #include "calls-in-app-notification.h"
@@ -129,8 +130,78 @@ about_action (GSimpleAction *action,
 }
 
 
+static void
+on_undo_block (CallsMainWindow *self,
+               AdwToast        *toast)
+{
+  const char * const *numbers = g_object_get_data (G_OBJECT (toast), "numbers");
+  gboolean blocked = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (toast), "blocked"));
+
+  for (int i = 0; numbers[i]; i++) {
+    if (blocked)
+      calls_blocklist_remove (numbers[i]);
+    else
+      calls_blocklist_add (numbers[i]);
+  }
+}
+
+
+/* Blocks @numbers or lets them call again, and offers to undo what changed */
+static void
+block_numbers (CallsMainWindow    *self,
+               const char * const *numbers,
+               gboolean            block)
+{
+  g_autoptr (GStrvBuilder) builder = g_strv_builder_new ();
+  g_auto (GStrv) changed = NULL;
+  g_autofree char *title = NULL;
+  AdwToast *toast;
+  guint n;
+
+  for (int i = 0; numbers[i]; i++) {
+    if (calls_blocklist_contains (numbers[i]) == block ||
+        (block && !calls_blocklist_can_block (numbers[i])))
+      continue;
+
+    if (block)
+      calls_blocklist_add (numbers[i]);
+    else
+      calls_blocklist_remove (numbers[i]);
+    g_strv_builder_add (builder, numbers[i]);
+  }
+
+  changed = g_strv_builder_end (builder);
+  n = g_strv_length (changed);
+  if (n == 0)
+    return;
+
+  title = g_strdup_printf (block
+                           ? ngettext ("Number blocked", "%u numbers blocked", n)
+                           : ngettext ("Number unblocked", "%u numbers unblocked", n), n);
+  toast = adw_toast_new (title);
+  adw_toast_set_button_label (toast, _("Undo"));
+  g_object_set_data_full (G_OBJECT (toast), "numbers", g_steal_pointer (&changed), (GDestroyNotify) g_strfreev);
+  g_object_set_data (G_OBJECT (toast), "blocked", GINT_TO_POINTER (block));
+  g_signal_connect_object (toast, "button-clicked", G_CALLBACK (on_undo_block), self, G_CONNECT_SWAPPED);
+  adw_toast_overlay_add_toast (self->toast_overlay, toast);
+}
+
+
+static void
+block_action (GSimpleAction *action,
+              GVariant      *parameter,
+              gpointer       user_data)
+{
+  g_autofree const char **numbers = g_variant_get_strv (parameter, NULL);
+
+  block_numbers (user_data, numbers, g_str_equal (g_action_get_name (G_ACTION (action)), "block"));
+}
+
+
 static const GActionEntry window_entries[] =
 {
+  { "block", block_action, "as" },
+  { "unblock", block_action, "as" },
   { "about", about_action },
 };
 

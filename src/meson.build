@@ -130,6 +130,7 @@ calls_sources = files(
   'calls-origin.c',
   'calls-plugin-manager.c',
   'calls-plugin.c',
+  'calls-preferences-dialog.c',
   'calls-provider.c',
   'calls-record-store.c',
   'calls-ringer.c',
