@@ -8,7 +8,7 @@
 
 #include "calls-best-match.h"
 #include "calls-contacts-provider.h"
-#include "calls-contacts-row.h"
+#include "calls-contact.h"
 #include "calls-dial-suggestions.h"
 #include "calls-manager.h"
 #include "calls-util.h"
@@ -71,29 +71,18 @@ find_in_individual (GPtrArray       *found,
 {
   const char *name = folks_individual_get_display_name (individual);
   gboolean name_fits = name && calls_name_matches_digits (name, typed);
-  g_autoptr (GeeSet) numbers = NULL;
-  g_autoptr (GeeIterator) iter = NULL;
+  g_autoptr (GPtrArray) numbers = calls_contact_get_numbers (individual);
 
-  g_object_get (individual, "phone-numbers", &numbers, NULL);
-  if (!numbers)
-    return;
-
-  iter = gee_iterable_iterator (GEE_ITERABLE (numbers));
-  while (gee_iterator_next (iter)) {
-    g_autoptr (FolksAbstractFieldDetails) detail = gee_iterator_get (iter);
-    g_autofree char *number = NULL;
+  for (guint i = 0; i < numbers->len; i++) {
+    const char *number = ((CallsContactNumber *) g_ptr_array_index (numbers, i))->number;
     Suggestion *suggestion;
 
-    if (!FOLKS_IS_PHONE_FIELD_DETAILS (detail))
-      continue;
-
-    number = calls_contacts_row_get_number (FOLKS_PHONE_FIELD_DETAILS (detail));
-    if (!number || !(name_fits || calls_number_matches_digits (number, typed)))
+    if (!(name_fits || calls_number_matches_digits (number, typed)))
       continue;
 
     suggestion = g_new0 (Suggestion, 1);
     suggestion->individual = g_object_ref (individual);
-    suggestion->number = g_steal_pointer (&number);
+    suggestion->number = g_strdup (number);
     g_ptr_array_add (found, suggestion);
   }
 }

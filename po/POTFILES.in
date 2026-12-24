@@ -9,10 +9,15 @@ src/calls-application.c
 src/calls-best-match.c
 src/calls-call-details.c
 src/calls-call-group.c
+src/calls-contact.c
+src/calls-contact-details.c
+src/calls-contacts-box.c
+src/calls-contacts-row.c
 src/calls-dial-suggestions.c
 src/calls-emergency-call-types.c
 src/calls-history-box.c
 src/calls-history-row.c
+src/calls-letter-dialog.c
 src/calls-main-window.c
 src/calls-notifier.c
 src/ui/account-overview.ui
@@ -21,6 +26,7 @@ src/ui/history-row.ui
 src/calls-other-call-row.c
 src/calls-ui-call-data.c
 src/ui/call-window.ui
+src/ui/contact-details.ui
 src/ui/contacts-box.ui
 src/ui/history-box.ui
 src/ui/main-window.ui

@@ -309,7 +309,8 @@ calls_write_message (GtkWidget  *widget,
  * @typed: what was typed on a dial pad
  *
  * Whether @typed is a part of @number, as it is or without the zeros at its
- * start: "0171" is a part of "+49171".
+ * start: "0171" is a part of "+49171". What was typed with a country code also fits a number that was
+ * saved without one.
  */
 gboolean
 calls_number_matches_digits (const char *number,
@@ -340,8 +341,20 @@ calls_number_matches_digits (const char *number,
   if (!*significant || wanted->len < 2)
     return FALSE;
 
-  return strstr (digits->str, wanted->str) ||
-         (strlen (significant) >= 2 && strstr (digits->str, significant));
+  if (strstr (digits->str, wanted->str) ||
+      (strlen (significant) >= 2 && strstr (digits->str, significant)))
+    return TRUE;
+
+  /* typed with a country code, and saved without one: nobody knows how long the code is */
+  if (digits->str[0] != '0' || digits->str[1] == '0' ||
+      !(strchr (typed, '+') || g_str_has_prefix (wanted->str, "00")))
+    return FALSE;
+  for (gsize code = 1; code <= 3 && strlen (significant) >= code + 3; code++) {
+    if (g_str_has_prefix (digits->str + 1, significant + code))
+      return TRUE;
+  }
+
+  return FALSE;
 }
 
 

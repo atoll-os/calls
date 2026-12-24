@@ -12,7 +12,7 @@
 
 #include "calls-call-record.h"
 #include "calls-call-window.h"
-#include "calls-contacts-provider.h"
+#include "calls-contact-details.h"
 #include "calls-contacts-row.h"
 #include "calls-dial-suggestions.h"
 #include "calls-history-box.h"
@@ -23,6 +23,7 @@
 #include "calls-plugin-manager.h"
 #include "calls-ui-call-data.h"
 #include "calls-util.h"
+#include "mock-individual.h"
 
 #include <adwaita.h>
 #include <call-ui.h>
@@ -63,72 +64,6 @@ g_application_send_notification (GApplication  *application,
                                  const char    *id,
                                  GNotification *notification)
 {
-}
-
-
-/* A contact with a number */
-#define TEST_TYPE_INDIVIDUAL (test_individual_get_type ())
-G_DECLARE_FINAL_TYPE (TestIndividual, test_individual, TEST, INDIVIDUAL, FolksIndividual)
-
-struct _TestIndividual {
-  FolksIndividual parent_instance;
-};
-
-G_DEFINE_TYPE (TestIndividual, test_individual, FOLKS_TYPE_INDIVIDUAL)
-
-
-static void
-test_individual_get_property (GObject    *object,
-                              guint       id,
-                              GValue     *value,
-                              GParamSpec *pspec)
-{
-  GeeHashSet *numbers = gee_hash_set_new (FOLKS_TYPE_PHONE_FIELD_DETAILS, g_object_ref, g_object_unref,
-                                          NULL, NULL, NULL, NULL, NULL, NULL);
-  g_autoptr (FolksPhoneFieldDetails) phone = folks_phone_field_details_new (CONTACT_NUMBER, NULL);
-
-  gee_collection_add (GEE_COLLECTION (numbers), phone);
-  g_value_take_object (value, numbers);
-}
-
-
-static void
-test_individual_set_property (GObject      *object,
-                              guint         id,
-                              const GValue *value,
-                              GParamSpec   *pspec)
-{
-}
-
-
-static void
-test_individual_class_init (TestIndividualClass *klass)
-{
-  G_OBJECT_CLASS (klass)->get_property = test_individual_get_property;
-  G_OBJECT_CLASS (klass)->set_property = test_individual_set_property;
-  g_object_class_override_property (G_OBJECT_CLASS (klass), 1, "phone-numbers");
-}
-
-
-static void
-test_individual_init (TestIndividual *self)
-{
-}
-
-
-/* wrapped by the linker, see meson.build */
-GeeCollection *__wrap_calls_contacts_provider_get_individuals (CallsContactsProvider *self);
-
-GeeCollection *
-__wrap_calls_contacts_provider_get_individuals (CallsContactsProvider *self)
-{
-  GeeHashSet *individuals = gee_hash_set_new (FOLKS_TYPE_INDIVIDUAL, g_object_ref, g_object_unref,
-                                              NULL, NULL, NULL, NULL, NULL, NULL);
-  g_autoptr (FolksIndividual) individual = g_object_new (TEST_TYPE_INDIVIDUAL, NULL);
-
-  gee_collection_add (GEE_COLLECTION (individuals), individual);
-
-  return GEE_COLLECTION (individuals);
 }
 
 
@@ -381,14 +316,25 @@ test_details (void)
 static void
 test_contact (void)
 {
-  g_autoptr (FolksIndividual) individual = g_object_new (TEST_TYPE_INDIVIDUAL, NULL);
-  GtkWidget *list = gtk_list_box_new ();
+  g_autoptr (FolksIndividual) individual = mock_individual_new ("Annika Brandt", FALSE, "cell:" CONTACT_NUMBER);
+  GtkWidget *row = calls_contacts_row_new ();
   GtkWidget *window;
+  AdwDialog *dialog;
 
-  gtk_list_box_append (GTK_LIST_BOX (list), calls_contacts_row_new (individual));
-  window = new_window (list);
-  g_assert_cmpuint (check_labels (list), ==, 1);
-  gtk_widget_activate (find_actionable (list, "app.dial"));
+  calls_contacts_row_set_item (CALLS_CONTACTS_ROW (row), individual);
+  window = new_window (row);
+  g_assert_cmpuint (check_labels (row), ==, 1);
+  gtk_widget_activate (find_actionable (row, "app.dial"));
+  spin (400);
+  assert_left_app ("dial " CONTACT_NUMBER);
+
+  dialog = calls_contact_details_new (individual);
+  adw_dialog_present (dialog, window);
+  spin (300);
+  g_assert_cmpuint (check_labels (GTK_WIDGET (dialog)), ==, 1);
+  g_assert_nonnull (find_selectable (GTK_WIDGET (dialog)));
+  assert_clean (gtk_label_get_text (GTK_LABEL (find_selectable (GTK_WIDGET (dialog)))), CONTACT_NUMBER);
+  gtk_widget_activate (find_actionable (GTK_WIDGET (dialog), "app.dial"));
   spin (400);
   assert_left_app ("dial " CONTACT_NUMBER);
 
@@ -566,6 +512,8 @@ main (int   argc,
   g_signal_connect (manager, "ui-call-added", G_CALLBACK (on_call_added), NULL);
   g_assert_true (calls_plugin_manager_load_plugin (calls_plugin_manager_get_default (), "dummy", &error));
   g_assert_no_error (error);
+
+  mock_individuals_add (mock_individual_new ("Annika Brandt", FALSE, "cell:" CONTACT_NUMBER));
 
   g_test_add_func ("/Calls/NumberDirection/history", test_history);
   g_test_add_func ("/Calls/NumberDirection/details", test_details);

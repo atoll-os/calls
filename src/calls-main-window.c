@@ -52,6 +52,7 @@ struct _CallsMainWindow {
 
   AdwViewSwitcherTitle   *title_switcher;
   AdwViewStack           *main_stack;
+  AdwViewSwitcherBar     *switcher_bar;
 
   AdwBanner              *permanent_error_banner;
   AdwBanner              *call_banner;
@@ -368,6 +369,7 @@ constructed (GObject *object)
 
   // Add contacts box
   widget = calls_contacts_box_new ();
+  g_object_bind_property (self->switcher_bar, "reveal", widget, "narrow", G_BINDING_SYNC_CREATE);
   adw_view_stack_add_titled (self->main_stack, widget,
                              "contacts", _("Contacts"));
   page = adw_view_stack_get_page (self->main_stack, widget);
@@ -444,6 +446,7 @@ calls_main_window_class_init (CallsMainWindowClass *klass)
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/main-window.ui");
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, toast_overlay);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, main_stack);
+  gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, switcher_bar);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, permanent_error_banner);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, call_banner);
 

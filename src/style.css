@@ -55,3 +55,37 @@ row.missed .title {
 .history > header {
   padding: 12px 12px 6px 12px;
 }
+
+.contacts > row {
+  padding: 0;
+}
+
+.contact-row {
+  padding: 4px 12px;
+}
+
+.contact-row .name {
+  font-weight: 500;
+}
+
+.contacts > header {
+  padding: 0 6px;
+}
+
+.contacts > header button {
+  min-height: 48px;
+  padding: 0 6px;
+}
+
+/* six letters fit next to each other on a phone */
+button.letter {
+  padding: 0;
+}
+
+button.letter > label {
+  margin: 0 6px;
+}
+
+.contact-number {
+  padding: 6px 6px 6px 12px;
+}
