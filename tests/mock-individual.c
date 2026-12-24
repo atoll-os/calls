@@ -13,6 +13,7 @@ struct _MockIndividual {
   char           *name;
   char           *numbers;
   gboolean        favourite;
+  GLoadableIcon  *avatar;
 };
 
 G_DEFINE_TYPE (MockIndividual, mock_individual, FOLKS_TYPE_INDIVIDUAL)
@@ -27,6 +28,7 @@ enum {
 const char    *__wrap_folks_individual_get_display_name (FolksIndividual *individual);
 const char    *__wrap_folks_individual_get_id (FolksIndividual *individual);
 gboolean       __wrap_folks_favourite_details_get_is_favourite (FolksFavouriteDetails *details);
+GLoadableIcon *__wrap_folks_avatar_details_get_avatar (FolksAvatarDetails *details);
 GeeMap        *__wrap_folks_individual_aggregator_get_individuals (FolksIndividualAggregator *aggregator);
 
 
@@ -48,6 +50,13 @@ gboolean
 __wrap_folks_favourite_details_get_is_favourite (FolksFavouriteDetails *details)
 {
   return MOCK_INDIVIDUAL (details)->favourite;
+}
+
+
+GLoadableIcon *
+__wrap_folks_avatar_details_get_avatar (FolksAvatarDetails *details)
+{
+  return MOCK_INDIVIDUAL (details)->avatar;
 }
 
 
@@ -145,6 +154,7 @@ finalize (GObject *object)
   g_free (self->id);
   g_free (self->name);
   g_free (self->numbers);
+  g_clear_object (&self->avatar);
 
   G_OBJECT_CLASS (mock_individual_parent_class)->finalize (object);
 }
@@ -213,4 +223,18 @@ mock_individual_set_numbers (MockIndividual *self,
 {
   g_set_str (&self->numbers, numbers);
   g_object_notify (G_OBJECT (self), "phone-numbers");
+}
+
+
+/* @path: (nullable): A file with a picture */
+void
+mock_individual_set_avatar (MockIndividual *self,
+                            const char     *path)
+{
+  g_autoptr (GFile) file = path ? g_file_new_for_path (path) : NULL;
+
+  g_clear_object (&self->avatar);
+  if (file)
+    self->avatar = G_LOADABLE_ICON (g_file_icon_new (file));
+  g_object_notify (G_OBJECT (self), "avatar");
 }

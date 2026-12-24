@@ -28,6 +28,7 @@
 #include "calls-config.h"
 
 #include "calls-account.h"
+#include "calls-blocklist.h"
 #include "calls-manager.h"
 #include "calls-message-source.h"
 #include "calls-plugin-manager.h"
@@ -86,6 +87,8 @@ struct _CallsManager {
 
   /* map CallsCall to CallsUiCallData */
   GHashTable            *calls;
+  /* the calls that nobody is told of: CallsHeldBackCall by CallsCall */
+  GHashTable            *held_back;
 
   CallsContactsProvider *contacts_provider;
 
@@ -111,6 +114,7 @@ static GParamSpec *props[PROP_LAST_PROP];
 
 
 enum {
+  UNANNOUNCED_CALL,
   UI_CALL_ADDDED,
   UI_CALL_REMOVED,
   USSD_ADDED,
@@ -244,14 +248,12 @@ on_message (CallsMessageSource *source,
 
 
 static void
-add_call (CallsManager *self, CallsCall *call, CallsOrigin *origin)
+announce_call (CallsManager *self,
+               CallsCall    *call,
+               CallsOrigin  *origin)
 {
   CallsUiCallData *call_data;
   g_autofree char *origin_id = NULL;
-
-  g_return_if_fail (CALLS_IS_MANAGER (self));
-  g_return_if_fail (CALLS_IS_ORIGIN (origin));
-  g_return_if_fail (CALLS_IS_CALL (call));
 
   origin_id = calls_origin_get_id (origin);
   call_data = calls_ui_call_data_new (call, origin_id);
@@ -260,6 +262,138 @@ add_call (CallsManager *self, CallsCall *call, CallsOrigin *origin)
   g_object_set_data (G_OBJECT (call), "call-origin", origin);
 
   g_signal_emit (self, signals[UI_CALL_ADDDED], 0, call_data);
+}
+
+
+/* A call that is declined, or that waits for its number */
+typedef struct {
+  CallsManager *manager;
+  CallsCall    *call;
+  CallsOrigin  *origin;
+  gulong        id_changed;
+  guint         timeout;
+  gboolean      blocked;
+} CallsHeldBackCall;
+
+/* A modem can tell the number of a call after the call itself (+CRING before +CLIP). As long as numbers are
+ * blocked, a call without one waits so long */
+#define WAIT_FOR_NUMBER_MS 1000
+
+
+static void
+held_back_call_free (CallsHeldBackCall *held)
+{
+  g_clear_handle_id (&held->timeout, g_source_remove);
+  g_clear_signal_handler (&held->id_changed, held->call);
+  g_object_unref (held->call);
+  g_object_unref (held->origin);
+  g_free (held);
+}
+
+
+static gboolean
+on_decline (CallsHeldBackCall *held)
+{
+  g_autoptr (CallsCall) call = g_object_ref (held->call);
+
+  held->timeout = 0;
+  /* this can remove the call, and with it @held */
+  if (calls_call_get_state (call) != CALLS_CALL_STATE_DISCONNECTED)
+    calls_call_hang_up (call);
+
+  return G_SOURCE_REMOVE;
+}
+
+
+static void
+block_call (CallsHeldBackCall *held)
+{
+  g_debug ("Declining a blocked call");
+
+  held->blocked = TRUE;
+  g_clear_handle_id (&held->timeout, g_source_remove);
+  g_clear_signal_handler (&held->id_changed, held->call);
+  /* later: a provider may not be done with adding the call */
+  held->timeout = g_idle_add (G_SOURCE_FUNC (on_decline), held);
+
+  g_signal_emit (held->manager, signals[UNANNOUNCED_CALL], 0, held->call, TRUE);
+}
+
+
+/* There is a number, or there will not be one */
+static void
+decide_again (CallsHeldBackCall *held)
+{
+  CallsBlocklistDecision decision = calls_blocklist_decide (held->call, held->origin);
+  CallsManager *self = held->manager;
+  g_autoptr (CallsCall) call = NULL;
+  g_autoptr (CallsOrigin) origin = NULL;
+
+  if (decision == CALLS_BLOCKLIST_REJECT ||
+      (decision == CALLS_BLOCKLIST_WAIT && calls_settings_get_block_withheld (self->settings))) {
+    block_call (held);
+    return;
+  }
+
+  call = g_object_ref (held->call);
+  origin = g_object_ref (held->origin);
+  g_hash_table_remove (self->held_back, call);
+  announce_call (self, call, origin);
+}
+
+
+static gboolean
+on_no_number (CallsHeldBackCall *held)
+{
+  held->timeout = 0;
+  decide_again (held);
+
+  return G_SOURCE_REMOVE;
+}
+
+
+static void
+on_number (CallsHeldBackCall *held)
+{
+  if (!STR_IS_NULL_OR_EMPTY (calls_call_get_id (held->call)))
+    decide_again (held);
+}
+
+
+static void
+add_call (CallsManager *self, CallsCall *call, CallsOrigin *origin)
+{
+  CallsBlocklistDecision decision = CALLS_BLOCKLIST_ACCEPT;
+  CallsHeldBackCall *held;
+
+  g_return_if_fail (CALLS_IS_MANAGER (self));
+  g_return_if_fail (CALLS_IS_ORIGIN (origin));
+  g_return_if_fail (CALLS_IS_CALL (call));
+
+  if (!calls_call_get_inbound (call))
+    calls_blocklist_note_outgoing (calls_call_get_id (call));
+  else if (calls_call_get_state (call) == CALLS_CALL_STATE_INCOMING)
+    decision = calls_blocklist_decide (call, origin);
+
+  if (decision == CALLS_BLOCKLIST_ACCEPT) {
+    announce_call (self, call, origin);
+    return;
+  }
+
+  /* Here and not where it would ring: so the ringer, the lock screen, the call window and the notification
+   * of a missed call do not have to know about it */
+  held = g_new0 (CallsHeldBackCall, 1);
+  held->manager = self;
+  held->call = g_object_ref (call);
+  held->origin = g_object_ref (origin);
+  g_hash_table_insert (self->held_back, call, held);
+
+  if (decision == CALLS_BLOCKLIST_REJECT) {
+    block_call (held);
+  } else {
+    held->id_changed = g_signal_connect_swapped (call, "notify::id", G_CALLBACK (on_number), held);
+    held->timeout = g_timeout_add (WAIT_FOR_NUMBER_MS, G_SOURCE_FUNC (on_no_number), held);
+  }
 }
 
 
@@ -297,10 +431,20 @@ static void
 remove_call (CallsManager *self, CallsCall *call, gchar *reason, CallsOrigin *origin)
 {
   struct CallsRemoveData *data;
+  CallsHeldBackCall *held;
 
   g_return_if_fail (CALLS_IS_MANAGER (self));
   g_return_if_fail (CALLS_IS_ORIGIN (origin));
   g_return_if_fail (CALLS_IS_CALL (call));
+
+  held = g_hash_table_lookup (self->held_back, call);
+  if (held) {
+    /* over before it had a number */
+    if (!held->blocked)
+      g_signal_emit (self, signals[UNANNOUNCED_CALL], 0, call, calls_settings_get_block_withheld (self->settings));
+    g_hash_table_remove (self->held_back, call);
+    return;
+  }
 
   data = g_new (struct CallsRemoveData, 1);
   data->manager = self;
@@ -463,6 +607,7 @@ calls_manager_finalize (GObject *object)
   g_clear_pointer (&self->origins_by_protocol, g_hash_table_unref);
   g_clear_pointer (&self->dial_actions_by_protocol, g_hash_table_unref);
   g_clear_pointer (&self->calls, g_hash_table_unref);
+  g_clear_pointer (&self->held_back, g_hash_table_unref);
 
   G_OBJECT_CLASS (calls_manager_parent_class)->finalize (object);
 }
@@ -475,6 +620,25 @@ calls_manager_class_init (CallsManagerClass *klass)
 
   object_class->get_property = calls_manager_get_property;
   object_class->finalize = calls_manager_finalize;
+
+  /**
+   * CallsManager::unannounced-call:
+   * @call: The call
+   * @blocked: Whether the user blocked its number; otherwise it was missed
+   *
+   * An incoming call that nobody was told of: it is declined, or was over before it had a number. There
+   * is no #CallsManager::ui-call-added for it.
+   */
+  signals[UNANNOUNCED_CALL] =
+    g_signal_new ("unannounced-call",
+                  G_TYPE_FROM_CLASS (klass),
+                  G_SIGNAL_RUN_FIRST,
+                  0,
+                  NULL, NULL, NULL,
+                  G_TYPE_NONE,
+                  2,
+                  CALLS_TYPE_CALL,
+                  G_TYPE_BOOLEAN);
 
   signals[UI_CALL_ADDDED] =
     g_signal_new ("ui-call-added",
@@ -670,6 +834,7 @@ calls_manager_init (CallsManager *self)
 
   /* This hash table only owns the value, not the key */
   self->calls = g_hash_table_new_full (NULL, NULL, NULL, g_object_unref);
+  self->held_back = g_hash_table_new_full (NULL, NULL, NULL, (GDestroyNotify) held_back_call_free);
 
   self->settings = calls_settings_get_default ();
   /* Load the contacts provider */

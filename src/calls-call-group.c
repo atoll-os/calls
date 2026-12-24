@@ -31,9 +31,12 @@ CallsCallKind
 calls_call_record_get_kind (CallsCallRecord *record)
 {
   g_autoptr (GDateTime) answered = NULL;
-  gboolean inbound;
+  gboolean inbound, blocked;
 
-  g_object_get (record, "inbound", &inbound, "answered", &answered, NULL);
+  g_object_get (record, "inbound", &inbound, "answered", &answered, "blocked", &blocked, NULL);
+
+  if (blocked)
+    return CALLS_CALL_KIND_BLOCKED;
 
   if (inbound)
     return answered ? CALLS_CALL_KIND_INCOMING : CALLS_CALL_KIND_MISSED;
@@ -74,6 +77,9 @@ calls_call_record_get_duration (CallsCallRecord *record)
 const char *
 calls_call_kind_get_icon_name (CallsCallKind kind)
 {
+  if (kind == CALLS_CALL_KIND_BLOCKED)
+    return "action-unavailable-symbolic";
+
   return get_call_icon_symbolic_name (kind == CALLS_CALL_KIND_INCOMING || kind == CALLS_CALL_KIND_MISSED,
                                       kind == CALLS_CALL_KIND_MISSED || kind == CALLS_CALL_KIND_NOT_ANSWERED);
 }
@@ -95,6 +101,9 @@ calls_call_kind_to_string (CallsCallKind kind)
   case CALLS_CALL_KIND_NOT_ANSWERED:
     /* Translators: a call in the history to somebody who did not answer it */
     return _("Not answered");
+  case CALLS_CALL_KIND_BLOCKED:
+    /* Translators: a call in the history that was declined because the user blocked its number */
+    return _("Blocked");
   default:
     g_return_val_if_reached ("");
   }

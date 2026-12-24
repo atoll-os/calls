@@ -48,6 +48,16 @@ void           calls_settings_set_preferred_audio_codecs     (CallsSettings     
 gint64         calls_settings_get_missed_calls_seen         (CallsSettings *self);
 void           calls_settings_set_missed_calls_seen         (CallsSettings *self,
                                                              gint64         time);
+char         **calls_settings_get_blocked_numbers           (CallsSettings *self);
+void           calls_settings_set_blocked_numbers           (CallsSettings      *self,
+                                                             const char * const *numbers);
+gboolean       calls_settings_get_block_withheld            (CallsSettings *self);
+void           calls_settings_bind_block_withheld           (CallsSettings *self,
+                                                             GObject       *object,
+                                                             const char    *property);
+gint64         calls_settings_get_last_emergency_call       (CallsSettings *self);
+void           calls_settings_set_last_emergency_call       (CallsSettings *self,
+                                                             gint64         time);
 gboolean       calls_settings_get_always_allow_sdes          (CallsSettings *self);
 void           calls_settings_set_always_allow_sdes          (CallsSettings *self,
                                                               gboolean       enabled);

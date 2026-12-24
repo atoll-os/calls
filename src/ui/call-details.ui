@@ -110,6 +110,19 @@
                         <signal name="clicked" handler="on_add_contact_clicked" swapped="yes"/>
                       </object>
                     </child>
+                    <child>
+                      <object class="GtkButton" id="block">
+                        <property name="visible">False</property>
+                        <property name="height-request">48</property>
+                        <property name="child">
+                          <object class="AdwButtonContent" id="block_content">
+                            <property name="icon-name">action-unavailable-symbolic</property>
+                            <property name="label" translatable="yes">Block</property>
+                          </object>
+                        </property>
+                        <signal name="clicked" handler="on_block_clicked" swapped="yes"/>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <child>

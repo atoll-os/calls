@@ -40,6 +40,7 @@
 #include "calls-new-call-box.h"
 #include "calls-notifier.h"
 #include "calls-plugin-manager.h"
+#include "calls-preferences-dialog.h"
 #include "calls-record-store.h"
 #include "calls-ringer.h"
 #include "calls-util.h"
@@ -379,6 +380,17 @@ manager_state_changed_cb (GApplication *application)
   g_simple_action_set_enabled (G_SIMPLE_ACTION (dial_action), enabled);
 }
 
+static void
+show_preferences (GSimpleAction *action,
+                  GVariant      *parameter,
+                  gpointer       user_data)
+{
+  CallsApplication *app = CALLS_APPLICATION (user_data);
+
+  adw_dialog_present (calls_preferences_dialog_new (), GTK_WIDGET (app->main_window));
+}
+
+
 static const GActionEntry actions[] =
 {
   { "set-plugin-names", set_plugin_names_action, "as" },
@@ -387,6 +399,7 @@ static const GActionEntry actions[] =
   { "copy-number", copy_number, "s" },
   /* TODO About dialog { "about", show_about, NULL}, */
   { "accounts", show_accounts, NULL },
+  { "preferences", show_preferences, NULL },
 };
 
 

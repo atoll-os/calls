@@ -120,12 +120,30 @@ test(
   depends: [calls_plugins, plugins_test_depends],
 )
 
+test(
+  'blocklist',
+  executable(
+    'blocklist',
+    ['mock-call.c', 'test-blocklist.c'],
+    c_args: test_cflags,
+    link_args: test_link_args,
+    pie: true,
+    link_with: [calls_vala, libcalls, libfeedback],
+    dependencies: calls_deps,
+    include_directories: [calls_includes, test_includes],
+  ),
+  env: test_env + ['CALLS_RECORD_DIR=@0@/tests/record-db-blocklist'.format(meson.project_build_root())],
+  depends: [calls_plugins, plugins_test_depends],
+  timeout: 90,
+)
+
 # Contacts without an address book. Only functions of a shared library: with -flto the compiler has
 # bound the calls inside of Calls before the linker gets to wrap them
 mock_individual_link_args = [
   '-Wl,--wrap=folks_individual_aggregator_get_individuals',
   '-Wl,--wrap=folks_individual_get_display_name',
   '-Wl,--wrap=folks_individual_get_id',
+  '-Wl,--wrap=folks_avatar_details_get_avatar',
   '-Wl,--wrap=folks_favourite_details_get_is_favourite',
 ]
 

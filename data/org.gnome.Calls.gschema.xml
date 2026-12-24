@@ -40,5 +40,26 @@
       after it are counted on the button that leads to the history.</description>
     </key>
 
+    <key name="blocked-numbers" type="as">
+      <default>[]</default>
+      <summary>Blocked numbers</summary>
+      <description>Calls from these numbers are declined without a sound, and only shown in the
+      history.</description>
+    </key>
+
+    <key name="block-withheld" type="b">
+      <default>false</default>
+      <summary>Whether to block calls without a number</summary>
+      <description>Whether calls that do not show a number are declined like those from blocked
+      numbers.</description>
+    </key>
+
+    <key name="last-emergency-call" type="x">
+      <default>0</default>
+      <summary>When an emergency number was called</summary>
+      <description>The time in seconds since 1970. For two hours after it no call is declined, so that
+      the emergency services can call back.</description>
+    </key>
+
   </schema>
 </schemalist>

@@ -39,7 +39,7 @@
 
 
 #define RECORD_STORE_FILENAME "records.db"
-#define RECORD_STORE_VERSION  2
+#define RECORD_STORE_VERSION  3
 
 enum {
   SIGNAL_DB_DONE,
@@ -98,8 +98,10 @@ struct _CallsRecordStore {
   GomAdapter          *adapter;
   GomRepository       *repository;
   int                  busy;
+  gboolean             ready;       /* the database can be written to */
 
   GListStore          *list_store;
+  GPtrArray           *early;       /* records from before the database was open */
 };
 
 G_DEFINE_TYPE (CallsRecordStore, calls_record_store, G_TYPE_OBJECT);
@@ -148,6 +150,47 @@ delete_call_cb (CallsCallRecord  *record,
   gom_resource_delete_async (GOM_RESOURCE (record),
                              (GAsyncReadyCallback) delete_record_cb,
                              self);
+}
+
+
+static void
+save_record_cb (GomResource      *resource,
+                GAsyncResult     *res,
+                CallsRecordStore *self)
+{
+  g_autoptr (GError) error = NULL;
+
+  if (gom_resource_save_finish (resource, res, &error))
+    g_list_store_insert (self->list_store, 0, resource);
+  else
+    g_warning ("Error saving call record to database: %s", error ? error->message : "unknown");
+
+  g_object_unref (self);
+}
+
+
+/* For a call that is over already */
+static void
+save_record (CallsRecordStore *self,
+             CallsCallRecord  *record)
+{
+  g_object_set (record, "repository", self->repository, NULL);
+  g_signal_connect_object (record, "call-delete", G_CALLBACK (delete_call_cb), self, 0);
+  gom_resource_save_async (GOM_RESOURCE (record),
+                           (GAsyncReadyCallback) save_record_cb,
+                           g_object_ref (self));
+}
+
+
+/* Not before the history is there: it is counted first and read then, with the newest in front, and a record
+ * that comes in between would push out the oldest */
+static void
+save_early_records (CallsRecordStore *self)
+{
+  self->ready = TRUE;
+  for (guint i = 0; i < self->early->len; i++)
+    save_record (self, g_ptr_array_index (self->early, i));
+  g_ptr_array_set_size (self->early, 0);
 }
 
 
@@ -203,6 +246,7 @@ load_calls_fetch_cb (GomResourceGroup *group,
   g_free (records);
   g_object_unref (group);
 exit:
+  save_early_records (self);
   self->busy--;
   g_object_unref (self);
 }
@@ -242,7 +286,11 @@ load_calls_find_cb (GomRepository    *repository,
                                   count,
                                   (GAsyncReadyCallback) load_calls_fetch_cb,
                                   g_object_ref (self));
+  goto out;
+
 exit:
+  save_early_records (self);
+out:
   self->busy--;
   g_object_unref (self);
 }
@@ -284,7 +332,7 @@ set_up_repo_migrate_cb (GomRepository    *repo,
   g_autoptr (GError) error = NULL;
   gboolean ok;
 
-  ok = gom_repository_automatic_migrate_finish (repo, res, &error);
+  ok = gom_repository_migrate_finish (repo, res, &error);
   if (!ok) {
     if (error)
       g_warning ("Error migrating call record database `%s': %s",
@@ -307,11 +355,63 @@ set_up_repo_migrate_cb (GomRepository    *repo,
 }
 
 
+static gboolean
+has_column (GomAdapter *adapter,
+            const char *name,
+            gboolean   *found,
+            GError    **error)
+{
+  g_autoptr (GomCommand) command =
+    g_object_new (GOM_TYPE_COMMAND,
+                  "adapter", adapter,
+                  "sql", "SELECT COUNT(*) FROM pragma_table_info('calls') WHERE name = ?;",
+                  NULL);
+  g_autoptr (GomCursor) cursor = NULL;
+
+  gom_command_set_param_string (command, 0, name);
+  if (!gom_command_execute (command, &cursor, error))
+    return FALSE;
+
+  *found = gom_cursor_next (cursor) && gom_cursor_get_column_int64 (cursor, 0) > 0;
+
+  return TRUE;
+}
+
+
+/* Not gom_repository_automatic_migrate_async (): libgom 0.5.6 begins with the step to the version that the
+ * database has already, and to add the column of that version once more is an error */
+static gboolean
+migrate (GomRepository *repo,
+         GomAdapter    *adapter,
+         guint          version,
+         gpointer       unused,
+         GError       **error)
+{
+  static const struct {
+    const char *column;         /* that the step adds, if any */
+    const char *sql;
+  } steps[RECORD_STORE_VERSION] = {
+    { NULL, "CREATE TABLE IF NOT EXISTS 'calls' ('id' INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "'target' TEXT,'inbound' INTEGER,'start' BLOB,'answered' BLOB,'end' BLOB);" },
+    { "protocol", "ALTER TABLE 'calls' ADD COLUMN 'protocol' TEXT;" },
+    { "blocked", "ALTER TABLE 'calls' ADD COLUMN 'blocked' INTEGER;" },
+  };
+  gboolean found = FALSE;
+
+  g_return_val_if_fail (version >= 1 && version <= RECORD_STORE_VERSION, FALSE);
+
+  if (steps[version - 1].column &&
+      !has_column (adapter, steps[version - 1].column, &found, error))
+    return FALSE;
+
+  return found || gom_adapter_execute_sql (adapter, steps[version - 1].sql, error);
+}
+
+
 static void
 set_up_repo (CallsRecordStore *self)
 {
   GomRepository *repo;
-  GList *types = NULL;
 
   if (self->repository) {
     g_warning ("Opened call record database `%s'"
@@ -325,12 +425,12 @@ set_up_repo (CallsRecordStore *self)
   g_debug ("Attempting migration of call"
            " record database `%s'",
            self->filename);
-  types = g_list_append (types, (gpointer) CALLS_TYPE_CALL_RECORD);
   self->busy++;
-  gom_repository_automatic_migrate_async
+  gom_repository_migrate_async
     (repo,
     RECORD_STORE_VERSION,
-    types,
+    migrate,
+    NULL,
     (GAsyncReadyCallback) set_up_repo_migrate_cb,
     g_object_ref (self));
 
@@ -679,6 +779,32 @@ call_removed_cb (CallsRecordStore *self,
 }
 
 
+/* The history is the only place that shows a blocked call */
+static void
+unannounced_call_cb (CallsRecordStore *self,
+                     CallsCall        *call,
+                     gboolean          blocked)
+{
+  g_autoptr (GDateTime) now = g_date_time_new_now_utc ();
+  g_autoptr (CallsCallRecord) record =
+    g_object_new (CALLS_TYPE_CALL_RECORD,
+                  "target", calls_call_get_id (call),
+                  "inbound", TRUE,
+                  "protocol", calls_call_get_protocol (call),
+                  "start", now,
+                  "end", now,
+                  "blocked", blocked,
+                  NULL);
+
+  if (self->ready) {
+    save_record (self, record);
+  } else {
+    g_ptr_array_add (self->early, g_steal_pointer (&record));
+    open_repo (self);
+  }
+}
+
+
 static void
 constructed (GObject *object)
 {
@@ -697,6 +823,12 @@ constructed (GObject *object)
                             "ui-call-removed",
                             G_CALLBACK (call_removed_cb),
                             self);
+
+  g_signal_connect_object (calls_manager_get_default (),
+                           "unannounced-call",
+                           G_CALLBACK (unannounced_call_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
 
   calls = calls_manager_get_calls (calls_manager_get_default ());
   for (c = calls; c != NULL; c = c->next) {
@@ -724,6 +856,7 @@ finalize (GObject *object)
   CallsRecordStore *self = CALLS_RECORD_STORE (object);
 
   g_free (self->filename);
+  g_ptr_array_unref (self->early);
   close_adapter (self);
 
   G_OBJECT_CLASS (calls_record_store_parent_class)->finalize (object);
@@ -793,6 +926,7 @@ calls_record_store_init (CallsRecordStore *self)
                                      NULL);
 
   self->list_store = g_list_store_new (CALLS_TYPE_CALL_RECORD);
+  self->early = g_ptr_array_new_with_free_func (g_object_unref);
 }
 
 

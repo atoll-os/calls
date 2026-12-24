@@ -36,6 +36,7 @@ struct _CallsCallRecord {
   GDateTime  *answered;
   GDateTime  *end;
   char       *protocol;
+  gboolean    blocked;
   gboolean    complete;
 };
 
@@ -51,6 +52,7 @@ enum {
   PROP_ANSWERED,
   PROP_END,
   PROP_PROTOCOL,
+  PROP_BLOCKED,
   PROP_LAST_PROP,
 };
 static GParamSpec *props[PROP_LAST_PROP];
@@ -98,6 +100,10 @@ get_property (GObject    *object,
 
   case PROP_PROTOCOL:
     g_value_set_string (value, self->protocol);
+    break;
+
+  case PROP_BLOCKED:
+    g_value_set_boolean (value, self->blocked);
     break;
 
   default:
@@ -159,6 +165,10 @@ set_property (GObject      *object,
     self->protocol = g_value_dup_string (value);
     break;
 
+  case PROP_BLOCKED:
+    self->blocked = g_value_get_boolean (value);
+    break;
+
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
     break;
@@ -204,7 +214,7 @@ calls_call_record_class_init (CallsCallRecordClass *klass)
 
   /*
    * NB: ANY ADDITIONS TO THIS LIST REQUIRE AN INCREASE IN
-   * RECORD_STORE_VERSION IN calls-record-store.c AND THE USE OF
+   * RECORD_STORE_VERSION, A STEP IN migrate () IN calls-record-store.c AND THE USE OF
    *
    *   gom_resource_class_set_property_new_in_version
    *   (resource_class, "property", 2);
@@ -277,10 +287,20 @@ calls_call_record_class_init (CallsCallRecordClass *klass)
 
   gom_resource_class_set_property_new_in_version (resource_class, "protocol", 2);
 
+  props[PROP_BLOCKED] =
+    g_param_spec_boolean ("blocked",
+                          "Blocked",
+                          "Whether the call was declined because the user blocked its number",
+                          FALSE,
+                          G_PARAM_READWRITE | G_PARAM_CONSTRUCT);
+  g_object_class_install_property (object_class, PROP_BLOCKED, props[PROP_BLOCKED]);
+
+  gom_resource_class_set_property_new_in_version (resource_class, "blocked", 3);
+
 
   /*
    * NB: ANY ADDITIONS TO THIS LIST REQUIRE AN INCREASE IN
-   * RECORD_STORE_VERSION IN calls-record-store.c AND THE USE OF
+   * RECORD_STORE_VERSION, A STEP IN migrate () IN calls-record-store.c AND THE USE OF
    *
    *   gom_resource_class_set_property_new_in_version
    *   (resource_class, "property", 2);

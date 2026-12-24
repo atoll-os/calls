@@ -47,6 +47,12 @@ enum {
 };
 static GParamSpec *props[PROP_LAST_PROP];
 
+enum {
+  BLOCKED_NUMBERS_CHANGED,
+  N_SIGNALS
+};
+static guint signals[N_SIGNALS];
+
 struct _CallsSettings {
   GObject    parent_instance;
 
@@ -213,12 +219,29 @@ calls_settings_class_init (CallsSettingsClass *klass)
                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
   g_object_class_install_properties (object_class, PROP_LAST_PROP, props);
+
+  signals[BLOCKED_NUMBERS_CHANGED] =
+    g_signal_new ("blocked-numbers-changed",
+                  G_TYPE_FROM_CLASS (klass),
+                  G_SIGNAL_RUN_LAST,
+                  0, NULL, NULL, NULL,
+                  G_TYPE_NONE, 0);
 }
+
+
+static void
+on_blocked_numbers_changed (CallsSettings *self)
+{
+  g_signal_emit (self, signals[BLOCKED_NUMBERS_CHANGED], 0);
+}
+
 
 static void
 calls_settings_init (CallsSettings *self)
 {
   self->settings = g_settings_new ("org.gnome.Calls");
+  g_signal_connect_object (self->settings, "changed::blocked-numbers",
+                           G_CALLBACK (on_blocked_numbers_changed), self, G_CONNECT_SWAPPED);
 }
 
 /**
@@ -422,6 +445,96 @@ calls_settings_set_missed_calls_seen (CallsSettings *self,
   g_return_if_fail (CALLS_IS_SETTINGS (self));
 
   g_settings_set_int64 (G_SETTINGS (self->settings), "missed-calls-seen", time);
+}
+
+/**
+ * calls_settings_get_blocked_numbers:
+ * @self: A #CallsSettings
+ *
+ * Returns: (array zero-terminated=1) (transfer full): The numbers whose calls are declined
+ */
+char **
+calls_settings_get_blocked_numbers (CallsSettings *self)
+{
+  g_return_val_if_fail (CALLS_IS_SETTINGS (self), NULL);
+
+  return g_settings_get_strv (G_SETTINGS (self->settings), "blocked-numbers");
+}
+
+/**
+ * calls_settings_set_blocked_numbers:
+ * @self: A #CallsSettings
+ * @numbers: (array zero-terminated=1): The numbers whose calls are declined
+ *
+ * See calls_blocklist_add () for a single one.
+ */
+void
+calls_settings_set_blocked_numbers (CallsSettings      *self,
+                                    const char * const *numbers)
+{
+  g_return_if_fail (CALLS_IS_SETTINGS (self));
+
+  g_settings_set_strv (G_SETTINGS (self->settings), "blocked-numbers", numbers);
+}
+
+/**
+ * calls_settings_get_block_withheld:
+ * @self: A #CallsSettings
+ *
+ * Returns: Whether calls that do not show a number are declined
+ */
+gboolean
+calls_settings_get_block_withheld (CallsSettings *self)
+{
+  g_return_val_if_fail (CALLS_IS_SETTINGS (self), FALSE);
+
+  return g_settings_get_boolean (G_SETTINGS (self->settings), "block-withheld");
+}
+
+/**
+ * calls_settings_bind_block_withheld:
+ * @self: A #CallsSettings
+ * @object: The object to bind, such as a switch
+ * @property: The name of a boolean property of @object
+ *
+ * Keeps @property and the setting for calls that do not show a number the same.
+ */
+void
+calls_settings_bind_block_withheld (CallsSettings *self,
+                                    GObject       *object,
+                                    const char    *property)
+{
+  g_return_if_fail (CALLS_IS_SETTINGS (self));
+
+  g_settings_bind (G_SETTINGS (self->settings), "block-withheld", object, property, G_SETTINGS_BIND_DEFAULT);
+}
+
+/**
+ * calls_settings_get_last_emergency_call:
+ * @self: A #CallsSettings
+ *
+ * Returns: When an emergency number was called, in seconds since 1970, or 0 if none ever was
+ */
+gint64
+calls_settings_get_last_emergency_call (CallsSettings *self)
+{
+  g_return_val_if_fail (CALLS_IS_SETTINGS (self), 0);
+
+  return g_settings_get_int64 (G_SETTINGS (self->settings), "last-emergency-call");
+}
+
+/**
+ * calls_settings_set_last_emergency_call:
+ * @self: A #CallsSettings
+ * @time: When an emergency number was called, in seconds since 1970
+ */
+void
+calls_settings_set_last_emergency_call (CallsSettings *self,
+                                        gint64         time)
+{
+  g_return_if_fail (CALLS_IS_SETTINGS (self));
+
+  g_settings_set_int64 (G_SETTINGS (self->settings), "last-emergency-call", time);
 }
 
 

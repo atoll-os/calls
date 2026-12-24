@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "calls-blocklist.h"
 #include "calls-contact.h"
 #include "calls-contact-details.h"
 #include "calls-contacts-row.h"
@@ -27,8 +28,10 @@ struct _CallsContactDetails {
   GtkLabel        *name;
   GtkListBox      *numbers;
   GtkButton       *open;
+  GtkButton       *block;
 
   FolksIndividual *individual;
+  gboolean         all_blocked;
 };
 
 G_DEFINE_TYPE (CallsContactDetails, calls_contact_details, ADW_TYPE_DIALOG)
@@ -39,6 +42,26 @@ on_open_clicked (CallsContactDetails *self)
 {
   calls_contacts_provider_show_contact (calls_manager_get_contacts_provider (calls_manager_get_default ()),
                                         folks_individual_get_id (self->individual));
+  adw_dialog_close (ADW_DIALOG (self));
+}
+
+
+/* All numbers at once: who does not want a caller wants none of them */
+static void
+on_block_clicked (CallsContactDetails *self)
+{
+  g_autoptr (GPtrArray) numbers = calls_contact_get_numbers (self->individual);
+  g_autoptr (GStrvBuilder) builder = g_strv_builder_new ();
+  g_auto (GStrv) strv = NULL;
+
+  for (guint i = 0; i < numbers->len; i++) {
+    CallsContactNumber *number = g_ptr_array_index (numbers, i);
+
+    g_strv_builder_add (builder, number->number);
+  }
+  strv = g_strv_builder_end (builder);
+
+  gtk_widget_activate_action (GTK_WIDGET (self), self->all_blocked ? "win.unblock" : "win.block", "^as", strv);
   adw_dialog_close (ADW_DIALOG (self));
 }
 
@@ -84,8 +107,15 @@ add_number (CallsContactDetails *self,
 
   gtk_widget_set_hexpand (labels, TRUE);
   gtk_widget_set_valign (labels, GTK_ALIGN_CENTER);
-  if (number->type) {
+  if (number->type || calls_blocklist_contains (number->number)) {
     GtkWidget *type = gtk_label_new (number->type);
+
+    if (calls_blocklist_contains (number->number)) {
+      /* Translators: what kind of number it is, and that it is blocked: "Mobile · Blocked" */
+      g_autofree char *blocked = number->type ? g_strdup_printf (_("%s · Blocked"), number->type) : g_strdup (_("Blocked"));
+
+      gtk_label_set_label (GTK_LABEL (type), blocked);
+    }
 
     gtk_label_set_xalign (GTK_LABEL (type), 0);
     gtk_label_set_ellipsize (GTK_LABEL (type), PANGO_ELLIPSIZE_END);
@@ -137,9 +167,22 @@ update_numbers (CallsContactDetails *self)
 {
   g_autoptr (GPtrArray) numbers = calls_contact_get_numbers (self->individual);
 
+  guint n_blocked = 0, n_free = 0;
+
   gtk_list_box_remove_all (self->numbers);
-  for (guint i = 0; i < numbers->len; i++)
-    add_number (self, g_ptr_array_index (numbers, i));
+  for (guint i = 0; i < numbers->len; i++) {
+    CallsContactNumber *number = g_ptr_array_index (numbers, i);
+
+    add_number (self, number);
+    if (calls_blocklist_contains (number->number))
+      n_blocked++;
+    else if (calls_blocklist_can_block (number->number))
+      n_free++;
+  }
+
+  self->all_blocked = n_blocked > 0 && n_free == 0;
+  gtk_button_set_label (self->block, self->all_blocked ? _("Unblock") : _("Block"));
+  gtk_widget_set_visible (GTK_WIDGET (self->block), n_blocked + n_free > 0);
   gtk_widget_set_visible (GTK_WIDGET (self->numbers), numbers->len > 0);
 }
 
@@ -167,7 +210,9 @@ calls_contact_details_class_init (CallsContactDetailsClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsContactDetails, name);
   gtk_widget_class_bind_template_child (widget_class, CallsContactDetails, numbers);
   gtk_widget_class_bind_template_child (widget_class, CallsContactDetails, open);
+  gtk_widget_class_bind_template_child (widget_class, CallsContactDetails, block);
   gtk_widget_class_bind_template_callback (widget_class, on_open_clicked);
+  gtk_widget_class_bind_template_callback (widget_class, on_block_clicked);
 }
 
 
