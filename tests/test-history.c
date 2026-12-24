@@ -396,6 +396,59 @@ test_undo (void)
 }
 
 
+/* Two rows deleted one after the other share a toast, and it brings both back. Its button also works
+ * while it goes away, and another page is no reason to delete them */
+static void
+test_undo_two (void)
+{
+  g_autoptr (GListStore) store = new_store ();
+  GtkWidget *box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  GtkWidget *stack = gtk_stack_new ();
+  GtkWidget *window, *button;
+
+  /* so that the toast takes its time to go away */
+  g_object_set (gtk_settings_get_default (), "gtk-enable-animations", TRUE, NULL);
+
+  gtk_stack_add_named (GTK_STACK (stack), box, "history");
+  gtk_stack_add_named (GTK_STACK (stack), gtk_label_new ("Other"), "other");
+  window = new_window (stack, 360, 700);
+
+  g_assert_cmpuint (count_rows (box), ==, 4);
+  for (guint i = 0; i < 2; i++) {
+    g_assert_true (gtk_widget_activate_action (find (box, CALLS_TYPE_HISTORY_ROW), "row-history.delete-call", NULL));
+    spin (300);
+  }
+  g_assert_cmpuint (count_rows (box), ==, 2);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 6);
+
+  gtk_stack_set_visible_child_name (GTK_STACK (stack), "other");
+  spin (100);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 6);
+
+  button = find_button (window, "Undo");
+  g_assert_nonnull (button);
+  adw_toast_overlay_dismiss_all (ADW_TOAST_OVERLAY (find (window, ADW_TYPE_TOAST_OVERLAY)));
+  spin (100);
+  g_assert_true (gtk_widget_get_mapped (button));
+  g_signal_emit_by_name (button, "clicked");
+  spin (1000);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 6);
+  gtk_stack_set_visible_child_name (GTK_STACK (stack), "history");
+  spin (300);
+  g_assert_cmpuint (count_rows (box), ==, 4);
+
+  /* without undo they are gone after the toast */
+  g_assert_true (gtk_widget_activate_action (find (box, CALLS_TYPE_HISTORY_ROW), "row-history.delete-call", NULL));
+  spin (300);
+  adw_toast_overlay_dismiss_all (ADW_TOAST_OVERLAY (find (window, ADW_TYPE_TOAST_OVERLAY)));
+  spin (1000);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 3);
+
+  g_object_set (gtk_settings_get_default (), "gtk-enable-animations", FALSE, NULL);
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
 /* The row belongs to another call while its menu is open: that call must not be deleted instead */
 static void
 test_menu_keeps_call (void)
@@ -692,6 +745,7 @@ main (int   argc,
   g_test_add_func ("/Calls/History/top", test_top);
   g_test_add_func ("/Calls/History/long", test_long);
   g_test_add_func ("/Calls/History/undo", test_undo);
+  g_test_add_func ("/Calls/History/undo_two", test_undo_two);
   g_test_add_func ("/Calls/History/details", test_details);
   g_test_add_func ("/Calls/History/menu_keeps_call", test_menu_keeps_call);
 #ifdef HAVE_PRIEL

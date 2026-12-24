@@ -52,6 +52,7 @@ struct _CallsHistoryBox {
 
   AdwToast          *undo_toast;
   GPtrArray         *deleted;     /* the records that the toast can bring back */
+  guint              delete_id;   /* until the dismissed toast is off the screen */
 
   GDateTime         *today;
   guint              new_day_id;
@@ -133,11 +134,17 @@ on_filter_changed (CallsHistoryBox *self)
 }
 
 
+/* A toast is dismissed when it starts to go away. Its button is still there for so long, in ms */
+#define TOAST_HIDE_TIME 500
+
+
 /* Deletes what was only hidden until now */
 static void
 delete_now (CallsHistoryBox *self)
 {
   g_autoptr (GPtrArray) deleted = g_steal_pointer (&self->deleted);
+
+  g_clear_handle_id (&self->delete_id, g_source_remove);
 
   self->deleted = g_ptr_array_new_with_free_func (g_object_unref);
 
@@ -166,24 +173,36 @@ on_undo (CallsHistoryBox *self)
 
 
 static void
-on_toast_dismissed (CallsHistoryBox *self)
+on_toast_hidden (gpointer user_data)
 {
-  self->undo_toast = NULL;
+  CallsHistoryBox *self = CALLS_HISTORY_BOX (user_data);
+
+  self->delete_id = 0;
   delete_now (self);
 }
 
 
-/* @records are hidden until the toast is gone, and deleted then */
+static void
+on_toast_dismissed (CallsHistoryBox *self)
+{
+  self->undo_toast = NULL;
+  g_clear_handle_id (&self->delete_id, g_source_remove);
+  self->delete_id = g_timeout_add_once (TOAST_HIDE_TIME, on_toast_hidden, self);
+}
+
+
+/* @records are hidden until the toast is gone, and deleted then. Those that are deleted while it shows
+ * share it: Undo brings all of them back. */
 static void
 delete_with_undo (CallsHistoryBox *self,
                   GPtrArray       *records)
 {
   GtkWidget *overlay = gtk_widget_get_ancestor (GTK_WIDGET (self), ADW_TYPE_TOAST_OVERLAY);
   g_autofree char *title = NULL;
+  AdwToast *toast;
 
-  /* one toast at a time: the calls before cannot be brought back any more */
-  if (self->undo_toast)
-    adw_toast_dismiss (self->undo_toast);
+  /* the ones of a toast that is just going away can be brought back with this one */
+  g_clear_handle_id (&self->delete_id, g_source_remove);
 
   for (guint i = 0; i < records->len; i++) {
     CallsCallRecord *record = g_ptr_array_index (records, i);
@@ -197,14 +216,24 @@ delete_with_undo (CallsHistoryBox *self,
     return;
   }
 
-  title = g_strdup_printf (ngettext ("Call deleted", "%u calls deleted", records->len), records->len);
-  self->undo_toast = adw_toast_new (title);
-  adw_toast_set_button_label (self->undo_toast, _("Undo"));
-  g_signal_connect_object (self->undo_toast, "button-clicked",
-                           G_CALLBACK (on_undo), self, G_CONNECT_SWAPPED);
-  g_signal_connect_object (self->undo_toast, "dismissed",
-                           G_CALLBACK (on_toast_dismissed), self, G_CONNECT_SWAPPED);
-  adw_toast_overlay_add_toast (ADW_TOAST_OVERLAY (overlay), self->undo_toast);
+  if (!self->undo_toast) {
+    self->undo_toast = adw_toast_new ("");
+    adw_toast_set_button_label (self->undo_toast, _("Undo"));
+    adw_toast_set_priority (self->undo_toast, ADW_TOAST_PRIORITY_HIGH);
+    g_signal_connect_object (self->undo_toast, "button-clicked",
+                             G_CALLBACK (on_undo), self, G_CONNECT_SWAPPED);
+    g_signal_connect_object (self->undo_toast, "dismissed",
+                             G_CALLBACK (on_toast_dismissed), self, G_CONNECT_SWAPPED);
+    toast = self->undo_toast;
+  } else {
+    toast = g_object_ref (self->undo_toast);
+  }
+
+  title = g_strdup_printf (ngettext ("Call deleted", "%u calls deleted", self->deleted->len),
+                           self->deleted->len);
+  adw_toast_set_title (toast, title);
+  /* if it is on the screen already, this gives it its full time again */
+  adw_toast_overlay_add_toast (ADW_TOAST_OVERLAY (overlay), toast);
 }
 
 
@@ -432,10 +461,14 @@ static void
 calls_history_box_unmap (GtkWidget *widget)
 {
   CallsHistoryBox *self = CALLS_HISTORY_BOX (widget);
+  GtkWidget *root = GTK_WIDGET (gtk_widget_get_root (widget));
 
-  /* the window was closed, or another page is shown: do not wait any longer */
-  if (self->undo_toast)
-    adw_toast_dismiss (self->undo_toast);
+  /* the window was closed: do not wait any longer. On another page the toast still shows. */
+  if (!root || !gtk_widget_get_visible (root)) {
+    if (self->undo_toast)
+      adw_toast_dismiss (self->undo_toast);
+    delete_now (self);
+  }
 
   GTK_WIDGET_CLASS (calls_history_box_parent_class)->unmap (widget);
 }
@@ -493,6 +526,7 @@ dispose (GObject *object)
 
   g_clear_handle_id (&self->new_day_id, g_source_remove);
   g_clear_pointer (&self->today, g_date_time_unref);
+  g_clear_handle_id (&self->delete_id, g_source_remove);
   g_clear_pointer (&self->deleted, g_ptr_array_unref);
   g_clear_object (&self->slice);
   g_clear_object (&self->history);
