@@ -134,6 +134,21 @@ call_added_cb (CallsNotifier *self, CuiCall *call)
 
 
 static void
+unannounced_call_cb (CallsNotifier *self,
+                     CallsCall     *call,
+                     gboolean       blocked)
+{
+  g_autoptr (CallsUiCallData) call_data = NULL;
+
+  if (blocked)
+    return;
+
+  call_data = calls_ui_call_data_new (call, NULL);
+  notify (self, CUI_CALL (call_data));
+}
+
+
+static void
 calls_notifier_init (CallsNotifier *self)
 {
   self->unanswered = g_list_store_new (CUI_TYPE_CALL);
@@ -153,6 +168,12 @@ calls_notifier_constructed (GObject *object)
                             "ui-call-added",
                             G_CALLBACK (call_added_cb),
                             self);
+
+  g_signal_connect_object (calls_manager_get_default (),
+                           "unannounced-call",
+                           G_CALLBACK (unannounced_call_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
 
   calls = calls_manager_get_calls (calls_manager_get_default ());
   for (c = calls; c != NULL; c = c->next)

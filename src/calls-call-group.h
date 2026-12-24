@@ -19,6 +19,7 @@ typedef enum {
   CALLS_CALL_KIND_MISSED,
   CALLS_CALL_KIND_OUTGOING,
   CALLS_CALL_KIND_NOT_ANSWERED,
+  CALLS_CALL_KIND_BLOCKED,
 } CallsCallKind;
 
 CallsCallGroup  *calls_call_group_new               (GPtrArray       *records);

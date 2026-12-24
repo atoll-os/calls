@@ -303,10 +303,19 @@ calls_dummy_origin_message_source_interface_init (CallsOriginInterface *iface)
 }
 
 
+static const char *
+get_network_country_code (CallsOrigin *origin)
+{
+  /* For tests: a phone abroad */
+  return g_getenv ("CALLS_DUMMY_NETWORK_COUNTRY");
+}
+
+
 static void
 calls_dummy_origin_origin_interface_init (CallsOriginInterface *iface)
 {
   iface->dial = dial;
+  iface->get_network_country_code = get_network_country_code;
   iface->supports_protocol = supports_protocol;
 }
 

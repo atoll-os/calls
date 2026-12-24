@@ -97,6 +97,7 @@ calls_sources = files(
   'calls-account.c',
   'calls-application.c',
   'calls-best-match.c',
+  'calls-blocklist.c',
   'calls-call-details.c',
   'calls-call-group.c',
   'calls-call-record.c',
