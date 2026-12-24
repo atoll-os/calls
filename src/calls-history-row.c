@@ -343,7 +343,8 @@ calls_history_row_init (CallsHistoryRow *self)
   gtk_widget_insert_action_group (GTK_WIDGET (self), "row-history", G_ACTION_GROUP (self->actions));
 
   self->contact_bindings = g_binding_group_new ();
-  g_binding_group_bind (self->contact_bindings, "primary-info", self->name, "label", G_BINDING_SYNC_CREATE);
+  g_binding_group_bind_full (self->contact_bindings, "primary-info", self->name, "label", G_BINDING_SYNC_CREATE,
+                             calls_number_isolate_binding, NULL, NULL, NULL);
   g_binding_group_bind (self->contact_bindings, "primary-info", self->avatar, "text", G_BINDING_SYNC_CREATE);
   g_binding_group_bind (self->contact_bindings, "has-individual", self->avatar, "show-initials", G_BINDING_SYNC_CREATE);
   g_binding_group_bind (self->contact_bindings, "avatar", self->avatar, "custom-image", G_BINDING_SYNC_CREATE);

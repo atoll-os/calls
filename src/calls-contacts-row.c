@@ -36,7 +36,8 @@ static void
 insert_phonenumber (CallsContactsRow *self,
                     const gchar      *number)
 {
-  GtkWidget *label = gtk_label_new (number);
+  g_autofree char *isolated = calls_number_isolate (number);
+  GtkWidget *label = gtk_label_new (isolated);
   GtkWidget *button = gtk_button_new_from_icon_name ("call-start-symbolic");
 
   gtk_widget_set_halign (label, GTK_ALIGN_START);

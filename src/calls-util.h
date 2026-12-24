@@ -98,6 +98,11 @@ gboolean    calls_date_time_is_same_year (GDateTime  *a,
 gboolean    calls_number_is_ussd         (const char *number);
 char       *calls_number_clean           (const char *number);
 char       *calls_number_get_dial_string (const char *number);
+char       *calls_number_isolate         (const char *number);
+gboolean    calls_number_isolate_binding (GBinding     *binding,
+                                          const GValue *from,
+                                          GValue       *to,
+                                          gpointer      unused);
 gboolean    calls_number_matches_digits  (const char *number,
                                           const char *typed);
 gboolean    calls_name_matches_digits    (const char *name,

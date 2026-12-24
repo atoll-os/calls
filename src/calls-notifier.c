@@ -73,10 +73,12 @@ notify (CallsNotifier *self, CuiCall *call)
   if (got_contact)
     /* %s is a name here */
     msg = g_strdup_printf (_("Missed call from <b>%s</b>"), name);
-  else if (got_id)
+  else if (got_id) {
+    g_autofree char *isolated = calls_number_isolate (id);
+
     /* %s is a id here */
-    msg = g_strdup_printf (_("Missed call from %s"), id);
-  else
+    msg = g_strdup_printf (_("Missed call from %s"), isolated);
+  } else
     msg = g_strdup (_("Missed call from unknown caller"));
 
   g_notification_set_body (notification, msg);

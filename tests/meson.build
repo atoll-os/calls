@@ -120,6 +120,23 @@ test(
   depends: [calls_plugins, plugins_test_depends],
 )
 
+test(
+  'number-direction',
+  executable(
+    'number-direction',
+    ['test-number-direction.c', calls_resources],
+    c_args: test_cflags,
+    # contacts without an address book
+    link_args: test_link_args + ['-Wl,--wrap=calls_contacts_provider_get_individuals'],
+    pie: true,
+    link_with: [calls_vala, libcalls],
+    dependencies: calls_deps,
+    include_directories: [calls_includes, test_includes],
+  ),
+  env: test_env,
+  depends: [calls_plugins, plugins_test_depends],
+)
+
 # One process per state of the call: they wait for frames and timeouts, so they run side by side
 call_window_exe = executable(
   'call-window',

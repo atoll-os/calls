@@ -5,6 +5,7 @@
  */
 
 #include "calls-other-call-row.h"
+#include "calls-util.h"
 
 #include <adwaita.h>
 #include <glib/gi18n.h>
@@ -39,11 +40,14 @@ update (CallsOtherCallRow *self)
   const char *id = cui_call_get_id (self->call);
   CuiCallState state = cui_call_get_state (self->call);
   gboolean has_name = name && *name;
+  g_autofree char *isolated = NULL;
 
-  if (!has_name)
+  if (!has_name) {
+    isolated = id && *id ? calls_number_isolate (id) : NULL;
     name = id && *id ? id : _("Unknown");
+  }
 
-  gtk_label_set_label (self->name, name);
+  gtk_label_set_label (self->name, isolated ? isolated : name);
   adw_avatar_set_text (self->avatar, name);
   adw_avatar_set_show_initials (self->avatar, has_name);
   gtk_label_set_label (self->status, cui_call_state_to_string (state));

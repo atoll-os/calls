@@ -336,6 +336,11 @@ calls_new_call_box_init (CallsNewCallBox *self)
   g_type_ensure (CALLS_TYPE_DIAL_SUGGESTIONS);
   gtk_widget_init_template (GTK_WIDGET (self));
 
+  gtk_widget_set_direction (GTK_WIDGET (gtk_editable_get_delegate (GTK_EDITABLE (self->address_entry))),
+                            GTK_TEXT_DIR_LTR);
+  g_object_bind_property_full (self->address_entry, "text", self->result, "title", G_BINDING_SYNC_CREATE,
+                               calls_number_isolate_binding, NULL, NULL, NULL);
+
   origins = calls_manager_get_origins (calls_manager_get_default ());
   adw_combo_row_set_model (self->origin_list, origins);
   get_origin_name = gtk_property_expression_new (CALLS_TYPE_ORIGIN,
