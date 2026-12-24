@@ -396,6 +396,35 @@ calls_settings_set_preferred_audio_codecs (CallsSettings      *self,
 }
 
 
+/**
+ * calls_settings_get_missed_calls_seen:
+ * @self: A #CallsSettings
+ *
+ * Returns: When the history was looked at, in seconds since 1970, or 0 if it never was
+ */
+gint64
+calls_settings_get_missed_calls_seen (CallsSettings *self)
+{
+  g_return_val_if_fail (CALLS_IS_SETTINGS (self), 0);
+
+  return g_settings_get_int64 (G_SETTINGS (self->settings), "missed-calls-seen");
+}
+
+/**
+ * calls_settings_set_missed_calls_seen:
+ * @self: A #CallsSettings
+ * @time: When the history was looked at, in seconds since 1970
+ */
+void
+calls_settings_set_missed_calls_seen (CallsSettings *self,
+                                      gint64         time)
+{
+  g_return_if_fail (CALLS_IS_SETTINGS (self));
+
+  g_settings_set_int64 (G_SETTINGS (self->settings), "missed-calls-seen", time);
+}
+
+
 gboolean
 calls_settings_get_always_allow_sdes (CallsSettings *self)
 {
