@@ -45,6 +45,8 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | main-window: Count the missed calls | Atoll | new key `missed-calls-seen` in the schema |
 | tests: The page with the contacts | Atoll | |
 | po: German for the contacts | Atoll | |
+| contacts: Keep the right letter at the top | Atoll | GTK 4.24 leaves the start of a shown header as it was when a contact comes in above it; only with Priel |
+| tests: Mock the contacts under LTO too | Atoll | belongs to "tests: The page with the contacts"; Debian builds with `-flto` |
 
 ## libcall-ui
 

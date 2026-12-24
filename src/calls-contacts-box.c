@@ -73,6 +73,9 @@ struct _CallsContactsBox {
 
   char               *wanted;       /* what is searched for */
   gboolean            narrow;
+#ifdef HAVE_PRIEL
+  guint               renew_headers_id;
+#endif
 };
 
 G_DEFINE_TYPE (CallsContactsBox, calls_contacts_box, ADW_TYPE_BIN);
@@ -97,9 +100,32 @@ update_stack (CallsContactsBox *self)
 }
 
 
+#ifdef HAVE_PRIEL
+/* A GtkListHeader that is shown keeps its start when an item comes or goes above it (GTK 4.24), and the
+ * title that stays at the top is looked up by that start: it was the one of another letter */
+static gboolean
+renew_headers (CallsContactsBox *self)
+{
+  g_autoptr (GtkListItemFactory) factory = g_object_ref (gtk_list_view_get_header_factory (self->list));
+
+  self->renew_headers_id = 0;
+  gtk_list_view_set_header_factory (self->list, NULL);
+  gtk_list_view_set_header_factory (self->list, factory);
+
+  return G_SOURCE_REMOVE;
+}
+#endif
+
+
 static void
 on_items_changed (CallsContactsBox *self)
 {
+#ifdef HAVE_PRIEL
+  /* once for all that come together, as at the start */
+  if (!self->renew_headers_id)
+    self->renew_headers_id = g_timeout_add (100, G_SOURCE_FUNC (renew_headers), self);
+#endif
+
   update_stack (self);
   calls_list_stay_at_top (self->list, self->scrolled_window);
 }
@@ -543,6 +569,9 @@ calls_contacts_box_dispose (GObject *object)
 {
   CallsContactsBox *self = CALLS_CONTACTS_BOX (object);
 
+#ifdef HAVE_PRIEL
+  g_clear_handle_id (&self->renew_headers_id, g_source_remove);
+#endif
   g_clear_object (&self->contacts);
   g_clear_object (&self->sorter);
   g_clear_object (&self->section_sorter);
