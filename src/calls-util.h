@@ -108,6 +108,8 @@ gboolean    calls_number_matches_digits  (const char *number,
 gboolean    calls_name_matches_digits    (const char *name,
                                           const char *typed);
 
+void        calls_widget_only_tap        (GtkWidget *widget);
+
 gboolean    calls_find_in_model (GListModel *list,
                                   gpointer   item,
                                   guint     *position);

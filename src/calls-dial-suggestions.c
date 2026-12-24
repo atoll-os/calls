@@ -126,6 +126,7 @@ new_row (Suggestion *suggestion)
   gtk_list_box_row_set_activatable (GTK_LIST_BOX_ROW (row), TRUE);
   gtk_actionable_set_action_target (GTK_ACTIONABLE (row), "s", suggestion->number);
   gtk_actionable_set_action_name (GTK_ACTIONABLE (row), "app.dial");
+  calls_widget_only_tap (row);
 
   return row;
 }

@@ -350,6 +350,7 @@ calls_history_row_init (CallsHistoryRow *self)
   g_binding_group_bind (self->contact_bindings, "avatar", self->avatar, "custom-image", G_BINDING_SYNC_CREATE);
 
   add_touch (self);
+  calls_widget_only_tap (GTK_WIDGET (self->button));
 }
 
 

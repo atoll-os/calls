@@ -137,6 +137,7 @@ static void
 calls_call_details_init (CallsCallDetails *self)
 {
   gtk_widget_init_template (GTK_WIDGET (self));
+  calls_widget_only_tap (GTK_WIDGET (self->call));
 }
 
 
