@@ -120,9 +120,10 @@ test(
   depends: [calls_plugins, plugins_test_depends],
 )
 
-# contacts without an address book
+# Contacts without an address book. Only functions of a shared library: with -flto the compiler has
+# bound the calls inside of Calls before the linker gets to wrap them
 mock_individual_link_args = [
-  '-Wl,--wrap=calls_contacts_provider_get_individuals',
+  '-Wl,--wrap=folks_individual_aggregator_get_individuals',
   '-Wl,--wrap=folks_individual_get_display_name',
   '-Wl,--wrap=folks_individual_get_id',
   '-Wl,--wrap=folks_favourite_details_get_is_favourite',

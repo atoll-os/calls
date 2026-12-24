@@ -6,8 +6,6 @@
 
 #include "mock-individual.h"
 
-#include "calls-contacts-provider.h"
-
 struct _MockIndividual {
   FolksIndividual parent_instance;
 
@@ -26,12 +24,10 @@ enum {
   PROP_IS_FAVOURITE,
 };
 
-static GPtrArray *individuals;
-
 const char    *__wrap_folks_individual_get_display_name (FolksIndividual *individual);
 const char    *__wrap_folks_individual_get_id (FolksIndividual *individual);
 gboolean       __wrap_folks_favourite_details_get_is_favourite (FolksFavouriteDetails *details);
-GeeCollection *__wrap_calls_contacts_provider_get_individuals (CallsContactsProvider *self);
+GeeMap        *__wrap_folks_individual_aggregator_get_individuals (FolksIndividualAggregator *aggregator);
 
 
 const char *
@@ -55,25 +51,32 @@ __wrap_folks_favourite_details_get_is_favourite (FolksFavouriteDetails *details)
 }
 
 
-GeeCollection *
-__wrap_calls_contacts_provider_get_individuals (CallsContactsProvider *self)
+static GeeMap *
+get_individuals (void)
 {
-  GeeArrayList *list = gee_array_list_new (FOLKS_TYPE_INDIVIDUAL, g_object_ref, g_object_unref, NULL, NULL, NULL);
+  static GeeMap *individuals = NULL;
 
-  for (guint i = 0; individuals && i < individuals->len; i++)
-    gee_collection_add (GEE_COLLECTION (list), g_ptr_array_index (individuals, i));
+  if (!individuals)
+    individuals = GEE_MAP (gee_tree_map_new (G_TYPE_STRING, (GBoxedCopyFunc) g_strdup, g_free,
+                                             FOLKS_TYPE_INDIVIDUAL, g_object_ref, g_object_unref,
+                                             NULL, NULL, NULL, NULL, NULL, NULL));
 
-  return GEE_COLLECTION (list);
+  return individuals;
+}
+
+
+GeeMap *
+__wrap_folks_individual_aggregator_get_individuals (FolksIndividualAggregator *aggregator)
+{
+  return get_individuals ();
 }
 
 
 void
 mock_individuals_add (FolksIndividual *individual)
 {
-  if (!individuals)
-    individuals = g_ptr_array_new_with_free_func (g_object_unref);
-
-  g_ptr_array_add (individuals, individual);
+  gee_map_set (get_individuals (), MOCK_INDIVIDUAL (individual)->id, individual);
+  g_object_unref (individual);
 }
 
 
