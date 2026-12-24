@@ -64,10 +64,12 @@ struct _CallsContactsProvider {
   CallsSettings             *settings;
 
   GHashTable                *best_matches;
+  GHashTable                *announced;      /* the individuals that "added" was emitted for */
 
   guint                      bus_watch_id;
   GDBusActionGroup          *contacts_action_group;
   gboolean                   can_add_contacts;
+  gboolean                   can_show_contacts;
 };
 
 G_DEFINE_TYPE (CallsContactsProvider, calls_contacts_provider, G_TYPE_OBJECT)
@@ -75,6 +77,7 @@ G_DEFINE_TYPE (CallsContactsProvider, calls_contacts_provider, G_TYPE_OBJECT)
 enum {
   PROP_0,
   PROP_CAN_ADD_CONTACTS,
+  PROP_CAN_SHOW_CONTACTS,
   PROP_LAST_PROP
 };
 static GParamSpec *props[PROP_LAST_PROP];
@@ -95,11 +98,26 @@ static void folks_add_contact    (CallsContactsProvider *self,
 static gboolean
 folks_individual_has_phone_numbers (FolksIndividual *individual)
 {
-  g_autoptr (GeeSet) phone_numbers;
+  g_autoptr (GeeSet) phone_numbers = NULL;
 
   g_object_get (individual, "phone-numbers", &phone_numbers, NULL);
 
   return !gee_collection_get_is_empty (GEE_COLLECTION (phone_numbers));
+}
+
+
+/* A contact is only announced while it has a number */
+static void
+announce (CallsContactsProvider *self,
+          FolksIndividual       *individual,
+          gboolean               has_number)
+{
+  if (has_number && g_hash_table_add (self->announced, g_object_ref (individual))) {
+    g_signal_emit (self, signals[SIGNAL_ADDED], 0, individual);
+  } else if (!has_number && g_hash_table_contains (self->announced, individual)) {
+    g_signal_emit (self, signals[SIGNAL_REMOVED], 0, individual);
+    g_hash_table_remove (self->announced, individual);
+  }
 }
 
 
@@ -108,8 +126,7 @@ folks_individual_property_changed_cb (CallsContactsProvider *self,
                                       GParamSpec            *pspec,
                                       FolksIndividual       *individual)
 {
-  if (!folks_individual_has_phone_numbers (individual))
-    folks_remove_contact (self, individual);
+  announce (self, individual, folks_individual_has_phone_numbers (individual));
 }
 
 
@@ -133,15 +150,14 @@ folks_add_contact (CallsContactsProvider *self,
   if (individual == NULL)
     return;
 
-  if (!folks_individual_has_phone_numbers (individual))
-    return;
-
+  /* the contacts that are there at the start can come twice */
+  g_signal_handlers_disconnect_by_func (individual, folks_individual_property_changed_cb, self);
   g_signal_connect_object (G_OBJECT (individual),
                            "notify::phone-numbers",
                            G_CALLBACK (folks_individual_property_changed_cb),
                            self, G_CONNECT_SWAPPED);
 
-  g_signal_emit (self, signals[SIGNAL_ADDED], 0, individual);
+  announce (self, individual, folks_individual_has_phone_numbers (individual));
 }
 
 
@@ -153,7 +169,7 @@ folks_remove_contact (CallsContactsProvider *self,
     return;
 
   g_signal_handlers_disconnect_by_func (individual, folks_individual_property_changed_cb, self);
-  g_signal_emit (self, signals[SIGNAL_REMOVED], 0, individual);
+  announce (self, individual, FALSE);
 }
 
 
@@ -225,6 +241,12 @@ on_contacts_actions_updated (CallsContactsProvider *self)
                                        contact_action_name);
 
   set_can_add_contacts (self, has_action && action_enabled);
+
+  has_action = g_action_group_has_action (G_ACTION_GROUP (self->contacts_action_group), "show-contact");
+  if (self->can_show_contacts != has_action) {
+    self->can_show_contacts = has_action;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_CAN_SHOW_CONTACTS]);
+  }
 }
 
 
@@ -266,6 +288,10 @@ calls_contacts_provider_get_property (GObject    *object,
     g_value_set_boolean (value, calls_contacts_provider_get_can_add_contacts (self));
     break;
 
+  case PROP_CAN_SHOW_CONTACTS:
+    g_value_set_boolean (value, self->can_show_contacts);
+    break;
+
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
     break;
@@ -285,6 +311,7 @@ calls_contacts_provider_finalize (GObject *object)
   g_clear_object (&self->contacts_action_group);
   g_clear_object (&self->folks_aggregator);
   g_clear_pointer (&self->best_matches, g_hash_table_unref);
+  g_clear_pointer (&self->announced, g_hash_table_unref);
 
   G_OBJECT_CLASS (calls_contacts_provider_parent_class)->finalize (object);
 }
@@ -345,6 +372,18 @@ calls_contacts_provider_class_init (CallsContactsProviderClass *klass)
                           FALSE,
                           G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+  /**
+   * CallsContactsProvider::can-show-contacts:
+   *
+   * Whether there is an app that shows a contact.
+   */
+  props[PROP_CAN_SHOW_CONTACTS] =
+    g_param_spec_boolean ("can-show-contacts",
+                          "Can show contacts",
+                          "Whether there is an app that shows a contact",
+                          FALSE,
+                          G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+
   g_object_class_install_properties (object_class, PROP_LAST_PROP, props);
 }
 
@@ -355,6 +394,7 @@ calls_contacts_provider_init (CallsContactsProvider *self)
   g_autoptr (GeeCollection) individuals = NULL;
 
   self->settings = calls_settings_get_default ();
+  self->announced = g_hash_table_new_full (NULL, NULL, g_object_unref, NULL);
   self->folks_aggregator = folks_individual_aggregator_dup ();
 
   individuals = calls_contacts_provider_get_individuals (self);
@@ -484,6 +524,27 @@ calls_contacts_provider_get_can_add_contacts (CallsContactsProvider *self)
 
   return self->can_add_contacts;
 }
+
+/**
+ * calls_contacts_provider_show_contact:
+ * @self: The #CallsContactsProvider
+ * @id: The ID of an individual
+ *
+ * Opens GNOME Contacts with the contact.
+ */
+void
+calls_contacts_provider_show_contact (CallsContactsProvider *self,
+                                      const char            *id)
+{
+  g_return_if_fail (CALLS_IS_CONTACTS_PROVIDER (self));
+  g_return_if_fail (id);
+  g_return_if_fail (self->can_show_contacts);
+
+  g_action_group_activate_action (G_ACTION_GROUP (self->contacts_action_group),
+                                  "show-contact",
+                                  g_variant_new_string (id));
+}
+
 
 /**
  * calls_contacts_provider_add_new_contact:
