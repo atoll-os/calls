@@ -27,9 +27,13 @@ struct _CallsCallDetails {
   GtkLabel       *name;
   GtkLabel       *number;
   GtkButton      *call;
+  GtkWidget      *message;
+  GtkWidget      *copy;
+  GtkWidget      *add_contact;
   GtkListBox     *calls;
 
   CallsBestMatch *contact;
+  char           *target;
 };
 
 G_DEFINE_TYPE (CallsCallDetails, calls_call_details, ADW_TYPE_DIALOG)
@@ -39,6 +43,31 @@ enum {
   N_SIGNALS
 };
 static guint signals[N_SIGNALS];
+
+
+static void
+on_message_clicked (CallsCallDetails *self)
+{
+  calls_write_message (GTK_WIDGET (self), self->target);
+  adw_dialog_close (ADW_DIALOG (self));
+}
+
+
+static void
+on_copy_clicked (CallsCallDetails *self)
+{
+  gtk_widget_activate_action (GTK_WIDGET (self), "app.copy-number", "s", self->target);
+  adw_dialog_close (ADW_DIALOG (self));
+}
+
+
+static void
+on_add_contact_clicked (CallsCallDetails *self)
+{
+  calls_contacts_provider_add_new_contact (calls_manager_get_contacts_provider (calls_manager_get_default ()),
+                                           self->target);
+  adw_dialog_close (ADW_DIALOG (self));
+}
 
 
 static void
@@ -104,6 +133,7 @@ calls_call_details_dispose (GObject *object)
   CallsCallDetails *self = CALLS_CALL_DETAILS (object);
 
   g_clear_object (&self->contact);
+  g_clear_pointer (&self->target, g_free);
 
   G_OBJECT_CLASS (calls_call_details_parent_class)->dispose (object);
 }
@@ -129,6 +159,12 @@ calls_call_details_class_init (CallsCallDetailsClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, name);
   gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, number);
   gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, call);
+  gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, message);
+  gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, copy);
+  gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, add_contact);
+  gtk_widget_class_bind_template_callback (widget_class, on_message_clicked);
+  gtk_widget_class_bind_template_callback (widget_class, on_copy_clicked);
+  gtk_widget_class_bind_template_callback (widget_class, on_add_contact_clicked);
   gtk_widget_class_bind_template_child (widget_class, CallsCallDetails, calls);
 }
 
@@ -174,12 +210,20 @@ calls_call_details_new (CallsCallGroup *group)
   if (STR_IS_NULL_OR_EMPTY (target)) {
     gtk_widget_set_visible (GTK_WIDGET (self->call), FALSE);
   } else {
+    CallsContactsProvider *provider = calls_manager_get_contacts_provider (calls_manager_get_default ());
     g_autofree char *action = g_strdup_printf ("app.dial-%s", protocol ? protocol : "tel");
 
     gtk_actionable_set_action_target (GTK_ACTIONABLE (self->call), "(ss)", target, "");
     gtk_actionable_set_action_name (GTK_ACTIONABLE (self->call), action);
     g_signal_connect_object (self->call, "clicked", G_CALLBACK (adw_dialog_close), self,
                              G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+
+    self->target = g_strdup (target);
+    gtk_widget_set_visible (self->copy, TRUE);
+    gtk_widget_set_visible (self->message, g_strcmp0 (protocol, "tel") == 0 && calls_can_write_message ());
+    gtk_widget_set_visible (self->add_contact,
+                            !calls_best_match_has_individual (self->contact) &&
+                            calls_contacts_provider_get_can_add_contacts (provider));
   }
 
   for (guint i = 0; i < calls_call_group_get_n_records (group); i++)

@@ -273,6 +273,36 @@ calls_widget_only_tap (GtkWidget *widget)
   gtk_widget_add_controller (widget, GTK_EVENT_CONTROLLER (gesture));
 }
 
+
+/* Whether there is an app for messages */
+gboolean
+calls_can_write_message (void)
+{
+  g_autoptr (GAppInfo) app = g_app_info_get_default_for_uri_scheme ("sms");
+
+  return !!app;
+}
+
+
+/**
+ * calls_write_message:
+ * @widget: Where the user asked for it
+ * @number: A phone number
+ *
+ * Opens a message to @number in the app for messages.
+ */
+void
+calls_write_message (GtkWidget  *widget,
+                     const char *number)
+{
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GdkAppLaunchContext) context = gdk_display_get_app_launch_context (gtk_widget_get_display (widget));
+  g_autofree char *uri = g_strdup_printf ("sms:%s", number);
+
+  if (!g_app_info_launch_default_for_uri (uri, G_APP_LAUNCH_CONTEXT (context), &error))
+    g_warning ("Could not launch sms URI handler: %s", error->message);
+}
+
 /**
  * calls_number_matches_digits:
  * @number: a phone number
