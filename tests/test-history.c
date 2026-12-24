@@ -396,6 +396,59 @@ test_undo (void)
 }
 
 
+/* Two rows deleted one after the other share a toast, and it brings both back. Its button also works
+ * while it goes away, and another page is no reason to delete them */
+static void
+test_undo_two (void)
+{
+  g_autoptr (GListStore) store = new_store ();
+  GtkWidget *box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  GtkWidget *stack = gtk_stack_new ();
+  GtkWidget *window, *button;
+
+  /* so that the toast takes its time to go away */
+  g_object_set (gtk_settings_get_default (), "gtk-enable-animations", TRUE, NULL);
+
+  gtk_stack_add_named (GTK_STACK (stack), box, "history");
+  gtk_stack_add_named (GTK_STACK (stack), gtk_label_new ("Other"), "other");
+  window = new_window (stack, 360, 700);
+
+  g_assert_cmpuint (count_rows (box), ==, 4);
+  for (guint i = 0; i < 2; i++) {
+    g_assert_true (gtk_widget_activate_action (find (box, CALLS_TYPE_HISTORY_ROW), "row-history.delete-call", NULL));
+    spin (300);
+  }
+  g_assert_cmpuint (count_rows (box), ==, 2);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 6);
+
+  gtk_stack_set_visible_child_name (GTK_STACK (stack), "other");
+  spin (100);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 6);
+
+  button = find_button (window, "Undo");
+  g_assert_nonnull (button);
+  adw_toast_overlay_dismiss_all (ADW_TOAST_OVERLAY (find (window, ADW_TYPE_TOAST_OVERLAY)));
+  spin (100);
+  g_assert_true (gtk_widget_get_mapped (button));
+  g_signal_emit_by_name (button, "clicked");
+  spin (1000);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 6);
+  gtk_stack_set_visible_child_name (GTK_STACK (stack), "history");
+  spin (300);
+  g_assert_cmpuint (count_rows (box), ==, 4);
+
+  /* without undo they are gone after the toast */
+  g_assert_true (gtk_widget_activate_action (find (box, CALLS_TYPE_HISTORY_ROW), "row-history.delete-call", NULL));
+  spin (300);
+  adw_toast_overlay_dismiss_all (ADW_TOAST_OVERLAY (find (window, ADW_TYPE_TOAST_OVERLAY)));
+  spin (1000);
+  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (store)), ==, 3);
+
+  g_object_set (gtk_settings_get_default (), "gtk-enable-animations", FALSE, NULL);
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
 /* The row belongs to another call while its menu is open: that call must not be deleted instead */
 static void
 test_menu_keeps_call (void)
@@ -627,11 +680,40 @@ test_dial_pad_fits (gconstpointer data)
 }
 
 
+/* Opening the database takes a while on a busy machine, and a call that is made before is not what
+ * this is about */
+static CallsRecordStore *
+open_store (void)
+{
+  CallsRecordStore *store = calls_record_store_new ();
+  gboolean open = FALSE;
+
+  g_signal_connect_swapped (store, "db-done", G_CALLBACK (on_timeout), &open);
+  for (guint i = 0; i < 100 && !open; i++)
+    spin (100);
+  g_assert_true (open);
+  g_signal_handlers_disconnect_by_data (store, &open);
+  spin (500);
+
+  return store;
+}
+
+
+static void
+wait_for_items (GListModel *list,
+                guint       n)
+{
+  for (guint i = 0; i < 100 && g_list_model_get_n_items (list) != n; i++)
+    spin (100);
+  g_assert_cmpuint (g_list_model_get_n_items (list), ==, n);
+}
+
+
 /* A call that was deleted from the history stays away, also when it was made since the start */
 static void
 test_delete_new_call (void)
 {
-  g_autoptr (CallsRecordStore) store = calls_record_store_new ();
+  g_autoptr (CallsRecordStore) store = open_store ();
   g_autoptr (CallsRecordStore) again = NULL;
   g_autoptr (CallsOrigin) origin = NULL;
   g_autoptr (CallsCallRecord) record = NULL;
@@ -641,22 +723,20 @@ test_delete_new_call (void)
 
   g_assert_true (calls_plugin_manager_load_plugin (calls_plugin_manager_get_default (), "dummy", &error));
   g_assert_no_error (error);
-  spin (500);
   n = g_list_model_get_n_items (list);
 
   origin = g_list_model_get_item (calls_manager_get_origins (calls_manager_get_default ()), 0);
   calls_origin_dial (origin, "+4989123456");
   spin (500);
   calls_manager_hang_up_all_calls (calls_manager_get_default ());
+  wait_for_items (list, n + 1);
   spin (500);
-  g_assert_cmpuint (g_list_model_get_n_items (list), ==, n + 1);
 
   record = g_list_model_get_item (list, 0);
   g_signal_emit_by_name (record, "call-delete");
   spin (500);
 
-  again = calls_record_store_new ();
-  spin (500);
+  again = open_store ();
   g_assert_cmpuint (g_list_model_get_n_items (calls_record_store_get_list_model (again)), ==, n);
 }
 
@@ -673,6 +753,8 @@ main (int   argc,
   g_assert_no_error (error);
   g_setenv ("XDG_CONFIG_HOME", home, TRUE);
   g_setenv ("XDG_DATA_HOME", home, TRUE);
+  /* nor are the calls of an earlier run */
+  g_setenv ("CALLS_RECORD_DIR", home, TRUE);
 
   g_test_init (&argc, &argv, NULL);
   gtk_init ();
@@ -692,6 +774,7 @@ main (int   argc,
   g_test_add_func ("/Calls/History/top", test_top);
   g_test_add_func ("/Calls/History/long", test_long);
   g_test_add_func ("/Calls/History/undo", test_undo);
+  g_test_add_func ("/Calls/History/undo_two", test_undo_two);
   g_test_add_func ("/Calls/History/details", test_details);
   g_test_add_func ("/Calls/History/menu_keeps_call", test_menu_keeps_call);
 #ifdef HAVE_PRIEL

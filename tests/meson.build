@@ -116,7 +116,7 @@ test(
     dependencies: calls_deps,
     include_directories: [calls_includes, test_includes],
   ),
-  env: test_env + ['CALLS_RECORD_DIR=@0@/tests/record-db-history'.format(meson.project_build_root())],
+  env: test_env,
   depends: [calls_plugins, plugins_test_depends],
 )
 

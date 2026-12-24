@@ -55,6 +55,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | subprojects: The dial pad does not call for a swipe | Atoll | in libcall-ui |
 | main-window: The menu is a sheet when narrow | Atoll | only with Priel; the order and the words are those of all of Atoll's apps |
 | po: German for the main menu | Atoll | |
+| history: Undo all deletions with one toast | Atoll | as in Contacts and Clocks |
 
 ## libcall-ui
 
