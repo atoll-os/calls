@@ -1,5 +1,5 @@
 [wrap-git]
 directory=libcall-ui
 url=https://github.com/atoll-os/libcall-ui.git
-revision=7957b9ed162a0b88f211d43e325a6fc0785587c1
+revision=a79dab00ad9d1c6cd1373ad8bffb55c1320322ae
 depth=1
