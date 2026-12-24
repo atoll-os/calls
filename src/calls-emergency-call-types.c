@@ -397,10 +397,10 @@ calls_emergency_call_types_get_numbers_by_country_code (const char *country_code
   g_autoptr (GStrvBuilder) builder = g_strv_builder_new ();
   g_autofree char *lcode = NULL;
 
- if (country_code == NULL)
+ /* the list is only loaded with the D-Bus interface for emergency calls */
+ if (country_code == NULL || by_mcc == NULL)
     return NULL;
 
- g_assert (by_mcc);
  lcode = g_ascii_strdown (country_code, -1);
 
   match = g_hash_table_lookup (by_mcc, lcode);
