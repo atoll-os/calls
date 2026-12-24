@@ -408,10 +408,14 @@ msgstr "_Senden"
 msgid "_VoIP Accounts"
 msgstr "_VoIP-Konten"
 
+#: src/calls-main-window.c src/ui/main-window.ui
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
 #. "Calls" is the application name, do not translate
 #: src/ui/main-window.ui:169
 msgid "_About Calls"
-msgstr "_Info zu Calls"
+msgstr "_Info zu Anrufe"
 
 #: src/ui/new-call-box.ui:36
 msgid "Enter a VoIP address"
