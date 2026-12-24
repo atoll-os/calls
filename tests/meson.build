@@ -128,7 +128,7 @@ mock_individual_link_args = [
   '-Wl,--wrap=folks_favourite_details_get_is_favourite',
 ]
 
-foreach t : ['number-direction']
+foreach t : ['number-direction', 'contacts-page']
   test(
     t,
     executable(
