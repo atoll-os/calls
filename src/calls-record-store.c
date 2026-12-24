@@ -154,36 +154,78 @@ delete_call_cb (CallsCallRecord  *record,
 
 
 static void
+update_cb (GomResource  *resource,
+           GAsyncResult *res,
+           gpointer     *unused)
+{
+  g_autoptr (GError) error = NULL;
+  gboolean ok;
+
+  ok = gom_resource_save_finish (resource, res, &error);
+  if (!ok) {
+    if (error)
+      g_warning ("Error updating call record in database: %s",
+                 error->message);
+    else
+      g_warning ("Unknown error updating call record in database");
+
+  } else {
+    g_debug ("Successfully updated call record in database");
+  }
+}
+
+
+/* A stamp that comes while the record is written for the first time would get lost, so it waits for that */
+static void
+begin_first_save (CallsCallRecord     *record,
+                  GAsyncReadyCallback  callback,
+                  gpointer             data)
+{
+  g_object_set_data (G_OBJECT (record), "calls-first-save", GINT_TO_POINTER (TRUE));
+  gom_resource_save_async (GOM_RESOURCE (record), callback, data);
+}
+
+
+static void
+end_first_save (GomResource *resource)
+{
+  g_object_set_data (G_OBJECT (resource), "calls-first-save", NULL);
+  if (g_object_steal_data (G_OBJECT (resource), "calls-stamped"))
+    gom_resource_save_async (resource, (GAsyncReadyCallback) update_cb, NULL);
+}
+
+
+static void
 save_record_cb (GomResource      *resource,
                 GAsyncResult     *res,
                 CallsRecordStore *self)
 {
   g_autoptr (GError) error = NULL;
 
-  if (gom_resource_save_finish (resource, res, &error))
+  if (gom_resource_save_finish (resource, res, &error)) {
+    end_first_save (resource);
     g_list_store_insert (self->list_store, 0, resource);
-  else
+  } else {
     g_warning ("Error saving call record to database: %s", error ? error->message : "unknown");
+  }
 
   g_object_unref (self);
 }
 
 
-/* For a call that is over already */
 static void
 save_record (CallsRecordStore *self,
              CallsCallRecord  *record)
 {
   g_object_set (record, "repository", self->repository, NULL);
   g_signal_connect_object (record, "call-delete", G_CALLBACK (delete_call_cb), self, 0);
-  gom_resource_save_async (GOM_RESOURCE (record),
-                           (GAsyncReadyCallback) save_record_cb,
-                           g_object_ref (self));
+  begin_first_save (record, (GAsyncReadyCallback) save_record_cb, g_object_ref (self));
 }
 
 
-/* Not before the history is there: it is counted first and read then, with the newest in front, and a record
- * that comes in between would push out the oldest */
+/* Not before the history is there: a record that is written while it is read would show up twice. Besides, it is
+ * counted first and read then, with the newest in front, and a record that comes in between would push out the
+ * oldest */
 static void
 save_early_records (CallsRecordStore *self)
 {
@@ -553,6 +595,7 @@ record_call_save_cb (GomResource                *resource,
 
   } else {
     g_debug ("Successfully saved new call record to database");
+    end_first_save (resource);
     g_list_store_insert (G_LIST_STORE (data->self->list_store),
                          0,
                          CALLS_CALL_RECORD (resource));
@@ -585,50 +628,32 @@ record_call (CallsRecordStore *self,
   g_object_get (call, "inbound", &inbound, "protocol", &protocol, NULL);
 
   record = g_object_new (CALLS_TYPE_CALL_RECORD,
-                         "repository", self->repository,
                          "target", cui_call_get_id (CUI_CALL (call)),
                          "inbound", inbound,
                          "protocol", protocol,
                          "start", start,
                          NULL);
 
+  g_object_set_data_full (call_obj, "calls-call-record",
+                          record, g_object_unref);
+
+  if (!self->ready) {
+    g_ptr_array_add (self->early, g_object_ref (record));
+    open_repo (self);
+    return;
+  }
+
+  g_object_set (record, "repository", self->repository, NULL);
   g_signal_connect (record,
                     "call-delete",
                     G_CALLBACK (delete_call_cb),
                     self);
 
-  g_object_set_data_full (call_obj, "calls-call-record",
-                          record, g_object_unref);
-
   data = g_new (struct CallsRecordCallData, 1);
   data->self = g_object_ref (self);
   data->call = g_object_ref (call);
 
-  gom_resource_save_async (GOM_RESOURCE (record),
-                           (GAsyncReadyCallback) record_call_save_cb,
-                           data);
-}
-
-
-static void
-update_cb (GomResource  *resource,
-           GAsyncResult *res,
-           gpointer     *unused)
-{
-  g_autoptr (GError) error = NULL;
-  gboolean ok;
-
-  ok = gom_resource_save_finish (resource, res, &error);
-  if (!ok) {
-    if (error)
-      g_warning ("Error updating call record in database: %s",
-                 error->message);
-    else
-      g_warning ("Unknown error updating call record in database");
-
-  } else {
-    g_debug ("Successfully updated call record in database");
-  }
+  begin_first_save (record, (GAsyncReadyCallback) record_call_save_cb, data);
 }
 
 
@@ -636,6 +661,7 @@ static void
 stamp_call (CallsCallRecord *record,
             const char      *stamp_name)
 {
+  g_autoptr (GomRepository) repository = NULL;
   GDateTime *stamp = NULL;
 
   /* Check the call has not already been stamped */
@@ -652,6 +678,16 @@ stamp_call (CallsCallRecord *record,
                 stamp_name, stamp,
                 NULL);
   g_date_time_unref (stamp);
+
+  /* An early record is saved as a whole when the history is there */
+  g_object_get (record, "repository", &repository, NULL);
+  if (!repository)
+    return;
+
+  if (g_object_get_data (G_OBJECT (record), "calls-first-save")) {
+    g_object_set_data (G_OBJECT (record), "calls-stamped", GINT_TO_POINTER (TRUE));
+    return;
+  }
 
   gom_resource_save_async (GOM_RESOURCE (record),
                            (GAsyncReadyCallback) update_cb,
@@ -749,11 +785,6 @@ call_added_cb (CallsRecordStore *self,
   g_object_set_data_full (call_obj, "calls-call-start",
                           start, (GDestroyNotify) g_date_time_unref);
 
-  if (!self->repository) {
-    open_repo (self);
-    return;
-  }
-
   record_call (self, call);
 
   g_signal_connect_swapped (call,
@@ -814,15 +845,17 @@ constructed (GObject *object)
 
   open_repo (self);
 
-  g_signal_connect_swapped (calls_manager_get_default (),
-                            "ui-call-added",
-                            G_CALLBACK (call_added_cb),
-                            self);
+  g_signal_connect_object (calls_manager_get_default (),
+                           "ui-call-added",
+                           G_CALLBACK (call_added_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
 
-  g_signal_connect_swapped (calls_manager_get_default (),
-                            "ui-call-removed",
-                            G_CALLBACK (call_removed_cb),
-                            self);
+  g_signal_connect_object (calls_manager_get_default (),
+                           "ui-call-removed",
+                           G_CALLBACK (call_removed_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
 
   g_signal_connect_object (calls_manager_get_default (),
                            "unannounced-call",

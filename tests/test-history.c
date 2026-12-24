@@ -734,10 +734,57 @@ test_delete_new_call (void)
 
   record = g_list_model_get_item (list, 0);
   g_signal_emit_by_name (record, "call-delete");
+  for (guint i = 0; i < 50 && calls_manager_get_calls (calls_manager_get_default ()); i++)
+    spin (100);
   spin (500);
 
   again = open_store ();
   g_assert_cmpuint (g_list_model_get_n_items (calls_record_store_get_list_model (again)), ==, n);
+}
+
+
+/* A call that is made while the database is opened and read is in the history once, however far that is.
+ * The store before it is closed and must not hear of the call. */
+static void
+test_early_call (gconstpointer data)
+{
+  guint steps = GPOINTER_TO_UINT (data);
+  g_autoptr (CallsRecordStore) store = open_store ();
+  g_autoptr (CallsOrigin) origin = NULL;
+  GListModel *list = calls_record_store_get_list_model (store);
+  guint n = g_list_model_get_n_items (list);
+
+  g_assert_true (calls_plugin_manager_load_plugin (calls_plugin_manager_get_default (), "dummy", NULL));
+  origin = g_list_model_get_item (calls_manager_get_origins (calls_manager_get_default ()), 0);
+
+  g_object_unref (store);
+  store = calls_record_store_new ();
+  list = calls_record_store_get_list_model (store);
+  for (guint i = 0; i < steps; i++)
+    g_main_context_iteration (NULL, TRUE);
+
+  calls_origin_dial (origin, "+4989123456");
+  spin (20);
+  calls_manager_hang_up_all_calls (calls_manager_get_default ());
+  for (guint i = 0; i < 50 && (g_list_model_get_n_items (list) <= n || calls_manager_get_calls (calls_manager_get_default ())); i++)
+    spin (100);
+  spin (300);
+  g_test_message ("%u calls after %u steps, %u before", g_list_model_get_n_items (list), steps, n);
+  g_assert_cmpuint (g_list_model_get_n_items (list), ==, n + 1);
+
+  /* also after the next start, and with its end */
+  for (guint i = 0; i < 2; i++) {
+    g_autoptr (CallsCallRecord) record = g_list_model_get_item (list, 0);
+    g_autoptr (GDateTime) end = NULL;
+
+    g_object_get (record, "end", &end, NULL);
+    g_assert_nonnull (end);
+
+    g_object_unref (store);
+    store = open_store ();
+    list = calls_record_store_get_list_model (store);
+    g_assert_cmpuint (g_list_model_get_n_items (list), ==, n + 1);
+  }
 }
 
 
@@ -784,6 +831,11 @@ main (int   argc,
   g_test_add_data_func ("/Calls/DialPad/fits/small", GINT_TO_POINTER (FALSE), test_dial_pad_fits);
   g_test_add_data_func ("/Calls/DialPad/fits/large-text", GINT_TO_POINTER (TRUE), test_dial_pad_fits);
   g_test_add_func ("/Calls/RecordStore/delete_new_call", test_delete_new_call);
+  for (guint i = 0; i < 4; i++) {
+    g_autofree char *path = g_strdup_printf ("/Calls/RecordStore/early_call/%u", i);
+
+    g_test_add_data_func (path, GUINT_TO_POINTER (i), test_early_call);
+  }
 
   ret = g_test_run ();
 
