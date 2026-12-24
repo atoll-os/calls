@@ -34,6 +34,7 @@
 #include "calls-history-box.h"
 #include "calls-main-window.h"
 #include "calls-manager.h"
+#include "calls-menu-sheet.h"
 #include "calls-new-call-box.h"
 #include "calls-origin.h"
 #include "calls-settings.h"
@@ -56,6 +57,7 @@ struct _CallsMainWindow {
   AdwViewSwitcherTitle   *title_switcher;
   AdwViewStack           *main_stack;
   AdwViewSwitcherBar     *switcher_bar;
+  GtkMenuButton          *menu_button;
 
   AdwBanner              *permanent_error_banner;
   AdwBanner              *call_banner;
@@ -524,6 +526,9 @@ constructed (GObject *object)
   gtk_widget_insert_action_group (GTK_WIDGET (self),
                                   "win",
                                   G_ACTION_GROUP (simple_action_group));
+  calls_menu_sheet_use_when (self->menu_button, _("Main Menu"),
+                             G_OBJECT (self->switcher_bar), "reveal",
+                             "win", G_ACTION_GROUP (simple_action_group));
   g_object_unref (simple_action_group);
 
 
@@ -579,6 +584,7 @@ calls_main_window_class_init (CallsMainWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, toast_overlay);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, main_stack);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, switcher_bar);
+  gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, menu_button);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, permanent_error_banner);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, call_banner);
 

@@ -24,7 +24,9 @@
               </object>
             </child>
             <child type="end">
-              <object class="GtkMenuButton">
+              <object class="GtkMenuButton" id="menu_button">
+                <property name="primary">True</property>
+                <property name="tooltip-text" translatable="yes">Main Menu</property>
                 <property name="menu-model">app-menu</property>
                 <property name="icon-name">open-menu-symbolic</property>
               </object>
@@ -158,15 +160,15 @@
   <menu id="app-menu">
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Preferences</attribute>
-        <attribute name="action">app.preferences</attribute>
-      </item>
-      <item>
         <attribute name="label" translatable="yes">_VoIP Accounts</attribute>
         <attribute name="action">app.accounts</attribute>
       </item>
     </section>
     <section>
+      <item>
+        <attribute name="label" translatable="yes">_Preferences</attribute>
+        <attribute name="action">app.preferences</attribute>
+      </item>
       <!--item>
           <attribute name="label" translatable="yes">_Keyboard shortcuts</attribute>
           <attribute name="action"></attribute>

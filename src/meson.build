@@ -45,7 +45,7 @@ calls_deps = [
   libcall_ui_dep,
 ]
 
-priel_dep = dependency('priel-0', required: get_option('priel'))
+priel_dep = dependency('priel-0', version: '>= 0.0.7', required: get_option('priel'))
 if priel_dep.found()
   calls_deps += priel_dep
 endif
@@ -123,6 +123,7 @@ calls_sources = files(
   'calls-main-window.c',
   'calls-manager.c',
   'calls-media-playback.c',
+  'calls-menu-sheet.c',
   'calls-message-source.c',
   'calls-network-watch.c',
   'calls-new-call-box.c',
