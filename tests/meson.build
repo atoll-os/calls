@@ -117,6 +117,7 @@ test(
     include_directories: [calls_includes, test_includes],
   ),
   env: test_env,
+  timeout: 90,
   depends: [calls_plugins, plugins_test_depends],
 )
 

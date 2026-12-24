@@ -56,6 +56,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | main-window: The menu is a sheet when narrow | Atoll | only with Priel; the order and the words are those of all of Atoll's apps |
 | po: German for the main menu | Atoll | |
 | history: Undo all deletions with one toast | Atoll | as in Contacts and Clocks |
+| record-store: Keep calls from before the history is read | Atoll | they were lost, or in the history twice |
 
 ## libcall-ui
 
@@ -101,6 +102,15 @@ them.
   Calls reads the new database too, tried with the one of `+atoll6`; it shows blocked calls as missed.
 - libgom 0.5.6 begins an update with the step to the version that a database has already
   (`gom_repository_migrate_cb ()`), so `calls-record-store.c` has its own steps. Upstream (libgom, file by hand).
+
+## Known issues
+
+- `tests/test-history.c` ended once with a segmentation fault in `delete_new_call`, in a build without Priel (2026-12-24, before
+  "Keep calls from before the history is read"). The cause is not proven. That commit removes two candidates: a store
+  that was closed still heard of new calls (a crash that can be repeated), and a call was written before the tables
+  were there. It has not come back since.
+- `/Calls/History/top` in the same file fails now and then on a busy machine (1 of 9 runs before and 2 of 17 after that
+  commit): the first frame then shows the list 64 px further down.
 
 ## Not there
 
