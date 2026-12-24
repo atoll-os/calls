@@ -251,7 +251,8 @@ call_number (CallsApplication *self,
 
   if (!dial_string) {
     g_autofree char *clean = calls_number_clean (number);
-    g_autofree char *msg = g_strdup_printf (_("“%s” is not a phone number that can be dialed"), clean);
+    g_autofree char *isolated = calls_number_isolate (clean);
+    g_autofree char *msg = g_strdup_printf (_("“%s” is not a phone number that can be dialed"), isolated);
 
     g_warning ("Dial number `%s' is not a valid dial string",
                number);

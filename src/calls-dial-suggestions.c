@@ -107,6 +107,7 @@ new_row (Suggestion *suggestion)
   GtkWidget *avatar = adw_avatar_new (32, name, TRUE);
   GtkWidget *icon = gtk_image_new_from_icon_name ("call-start-symbolic");
   CallsContactsProvider *provider = calls_manager_get_contacts_provider (calls_manager_get_default ());
+  g_autofree char *isolated = calls_number_isolate (suggestion->number);
   CallsBestMatch *contact = calls_contacts_provider_lookup_id (provider, suggestion->number);
 
   if (contact) {
@@ -117,7 +118,7 @@ new_row (Suggestion *suggestion)
   adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (row), FALSE);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), name);
   adw_action_row_set_title_lines (ADW_ACTION_ROW (row), 1);
-  adw_action_row_set_subtitle (ADW_ACTION_ROW (row), suggestion->number);
+  adw_action_row_set_subtitle (ADW_ACTION_ROW (row), isolated);
   adw_action_row_add_prefix (ADW_ACTION_ROW (row), avatar);
   adw_action_row_add_suffix (ADW_ACTION_ROW (row), icon);
   gtk_widget_set_tooltip_text (row, _("Call"));

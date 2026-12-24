@@ -156,7 +156,8 @@ calls_call_details_new (CallsCallGroup *group)
   self->contact =
     calls_contacts_provider_lookup_id (calls_manager_get_contacts_provider (calls_manager_get_default ()), target);
   if (self->contact) {
-    g_object_bind_property (self->contact, "primary-info", self->name, "label", G_BINDING_SYNC_CREATE);
+    g_object_bind_property_full (self->contact, "primary-info", self->name, "label", G_BINDING_SYNC_CREATE,
+                                 calls_number_isolate_binding, NULL, NULL, NULL);
     g_object_bind_property (self->contact, "primary-info", self->avatar, "text", G_BINDING_SYNC_CREATE);
     g_object_bind_property (self->contact, "avatar", self->avatar, "custom-image", G_BINDING_SYNC_CREATE);
     g_object_bind_property (self->contact, "has-individual", self->avatar, "show-initials", G_BINDING_SYNC_CREATE);
@@ -165,6 +166,8 @@ calls_call_details_new (CallsCallGroup *group)
   } else {
     gtk_label_set_label (self->name, calls_best_match_get_primary_info (NULL));
   }
+  /* this one can be selected and copied: no invisible marks in it */
+  gtk_widget_set_direction (GTK_WIDGET (self->number), GTK_TEXT_DIR_LTR);
   gtk_label_set_label (self->number, target ? target : "");
 
   if (STR_IS_NULL_OR_EMPTY (target)) {

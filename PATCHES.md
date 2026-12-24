@@ -36,6 +36,8 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | history: Show the top from the first frame | Atoll | the list view hid the title of the first day until the second frame |
 | tests: Wait for the ringer, not for a time | Atoll | belongs to "Ring when the first of two calls is over" |
 | tests: End the ringer test's timeout | Atoll | belongs to "Ring when the first of two calls is over" |
+| subprojects: Numbers from left to right | Atoll | the call display and the dial pad, in libcall-ui |
+| Keep phone numbers from left to right | Atoll | in a right-to-left language the "+" was at the end; `tests/test-number-direction.c` also checks that a number that is dialed or copied has no invisible marks |
 
 ## libcall-ui
 

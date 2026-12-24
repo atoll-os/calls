@@ -188,6 +188,59 @@ calls_number_get_dial_string (const char *number)
 
 
 /**
+ * calls_number_isolate:
+ * @number: (nullable): A phone number
+ *
+ * A phone number has no letters, so right-to-left text around it puts the "+" at its end and turns the
+ * order of its groups around. This wraps @number in invisible marks that keep it from left to right.
+ *
+ * Only for text that is shown and that cannot be selected: a number with these marks must not be
+ * dialed, copied or stored.
+ *
+ * Returns: (transfer full) (nullable): @number to be shown
+ */
+char *
+calls_number_isolate (const char *number)
+{
+  if (STR_IS_NULL_OR_EMPTY (number))
+    return g_strdup (number);
+
+  /* LEFT-TO-RIGHT ISOLATE, POP DIRECTIONAL ISOLATE */
+  return g_strconcat ("\u2066", number, "\u2069", NULL);
+}
+
+/**
+ * calls_number_isolate_binding:
+ * @binding: The binding
+ * @from: The string to show, a name or a number
+ * @to: The string for the label
+ * @unused: Nothing
+ *
+ * A #GBindingTransformFunc for a label that shows a name or a number. A text with letters has a
+ * direction of its own and stays as it is.
+ *
+ * Returns: %TRUE
+ */
+gboolean
+calls_number_isolate_binding (GBinding     *binding,
+                              const GValue *from,
+                              GValue       *to,
+                              gpointer      unused)
+{
+  const char *text = g_value_get_string (from);
+
+  for (const char *p = text; p && *p; p = g_utf8_next_char (p)) {
+    if (g_unichar_isalpha (g_utf8_get_char (p))) {
+      g_value_set_string (to, text);
+      return TRUE;
+    }
+  }
+
+  g_value_take_string (to, calls_number_isolate (text));
+  return TRUE;
+}
+
+/**
  * calls_number_matches_digits:
  * @number: a phone number
  * @typed: what was typed on a dial pad
