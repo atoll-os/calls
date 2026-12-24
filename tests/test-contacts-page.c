@@ -899,6 +899,42 @@ save_picture (GtkWidget  *window,
 }
 
 
+/* The menu is a sheet in a narrow window and a popover in a wide one, and its button says what it is */
+static void
+test_menu (void)
+{
+#ifdef HAVE_PRIEL
+  const int widths[] = { 360, 900 };
+
+  for (guint i = 0; i < G_N_ELEMENTS (widths); i++) {
+    GtkWidget *window = new_window (NULL, widths[i], 720);
+    GtkWidget *button = find (window, GTK_TYPE_MENU_BUTTON);
+
+    g_assert_cmpstr (gtk_widget_get_tooltip_text (button), ==, "Main Menu");
+    gtk_menu_button_popup (GTK_MENU_BUTTON (button));
+    spin (300);
+
+    if (widths[i] == 360) {
+      g_assert_true (PRIEL_IS_MENU_SHEET (get_dialog (window)));
+      g_assert_cmpstr (adw_dialog_get_title (get_dialog (window)), ==, "Main Menu");
+      g_assert_null (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)));
+      g_assert_true (gtk_widget_is_sensitive (find_text (GTK_WIDGET (get_dialog (window)), "About Calls")));
+      g_assert_true (adw_dialog_close (get_dialog (window)));
+      spin (300);
+      g_assert_false (gtk_menu_button_get_active (GTK_MENU_BUTTON (button)));
+    } else {
+      g_assert_null (get_dialog (window));
+      g_assert_true (gtk_widget_get_mapped (GTK_WIDGET (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)))));
+    }
+
+    close_window (window);
+  }
+#else
+  g_test_skip ("Built without Priel");
+#endif
+}
+
+
 static void
 test_pictures (void)
 {
@@ -1062,6 +1098,7 @@ main (int   argc,
   g_test_add_func ("/Calls/Contacts/block_call", test_block_call);
   g_test_add_func ("/Calls/Contacts/block_contact", test_block_contact);
   g_test_add_func ("/Calls/Contacts/preferences", test_preferences);
+  g_test_add_func ("/Calls/Contacts/menu", test_menu);
   g_test_add_func ("/Calls/Contacts/pictures", test_pictures);
 
   return g_test_run ();
