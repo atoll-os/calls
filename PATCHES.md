@@ -36,6 +36,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | history: Show the top from the first frame | Atoll | the list view hid the title of the first day until the second frame |
 | tests: Wait for the ringer, not for a time | Atoll | belongs to "Ring when the first of two calls is over" |
 | tests: End the ringer test's timeout | Atoll | belongs to "Ring when the first of two calls is over" |
+| history: Swipe all the way to call back | Atoll | the message of "Swipe for a message, not a call" is in the menu only again; needs Priel 0.0.5, whose actions can ask for the distance ([priel#27](https://github.com/atoll-os/priel/issues/27)) |
 
 ## libcall-ui
 

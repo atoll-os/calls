@@ -25,8 +25,8 @@
  * a call is set in calls_history_row_set_group ().
  *
  * What can be done with a call is in the menu of the row (long press, right click, Menu key). With
- * Priel a swipe writes a message, or deletes. No swipe calls: a short jerk of the finger is enough for
- * one, and nobody can take a call back.
+ * Priel a swipe calls back, or deletes. Nobody can take a call back, so that swipe has to go all the way:
+ * a jerk of the finger is not enough.
  */
 
 struct _CallsHistoryRow {
@@ -129,8 +129,13 @@ new_sms_activated (GSimpleAction *action,
                    gpointer       user_data)
 {
   CallsHistoryRow *self = CALLS_HISTORY_ROW (user_data);
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GdkAppLaunchContext) context =
+    gdk_display_get_app_launch_context (gtk_widget_get_display (GTK_WIDGET (self)));
+  g_autofree char *uri = g_strdup_printf ("sms:%s", calls_call_group_get_target (self->group));
 
-  gtk_widget_activate_action (GTK_WIDGET (self), "history.new-sms", "s", calls_call_group_get_target (self->group));
+  if (!g_app_info_launch_default_for_uri (uri, G_APP_LAUNCH_CONTEXT (context), &error))
+    g_warning ("Could not launch sms URI handler: %s", error->message);
 }
 
 
@@ -165,19 +170,20 @@ new_swipe_action (const char    *title,
 
 /* A swipe acts when its animation is over, and the list may have given the row to another call by
  * then. So the action holds what was swiped, and every call gets new ones: with another target in the
- * old one the swipe would write to somebody else */
+ * old one the swipe would call somebody else */
 static void
-update_swipe_actions (CallsHistoryRow *self)
+update_swipe_actions (CallsHistoryRow *self,
+                      const char      *call_name,
+                      GVariant        *call_target)
 {
-  g_autoptr (PrielSwipeAction) message = NULL;
+  g_autoptr (PrielSwipeAction) call = NULL;
   g_autoptr (PrielSwipeAction) delete = NULL;
 
-  /* as in the menu, see update_actions () */
-  if (self->group && g_action_group_get_action_enabled (G_ACTION_GROUP (self->actions), "new-sms")) {
-    g_autoptr (GVariant) number = g_variant_ref_sink (g_variant_new_string (calls_call_group_get_target (self->group)));
-
-    message = new_swipe_action (_("Message"), "chat-message-new-symbolic", PRIEL_SWIPE_ROLE_ACCENT,
-                                "history.new-sms", number);
+  if (call_name) {
+    call = new_swipe_action (_("Call"), "call-start-symbolic", PRIEL_SWIPE_ROLE_SUCCESS, call_name, call_target);
+    priel_swipe_action_set_requires_distance (call, TRUE);
+    /* GTK makes the button insensitive while the application cannot call */
+    g_object_bind_property (self->button, "sensitive", call, "enabled", G_BINDING_SYNC_CREATE);
   }
 
   if (self->group) {
@@ -188,7 +194,7 @@ update_swipe_actions (CallsHistoryRow *self)
     priel_swipe_action_set_dismisses (delete, TRUE);
   }
 
-  priel_swipe_bin_set_start_action (PRIEL_SWIPE_BIN (self->swipe_bin), message);
+  priel_swipe_bin_set_start_action (PRIEL_SWIPE_BIN (self->swipe_bin), call);
   priel_swipe_bin_set_end_action (PRIEL_SWIPE_BIN (self->swipe_bin), delete);
 }
 
@@ -359,7 +365,7 @@ calls_history_row_new (void)
 }
 
 
-/* The button that calls is the application's action, which knows if there is a modem */
+/* The button and the swipe that call are the application's action, which knows if there is a modem */
 static void
 update_call_action (CallsHistoryRow *self)
 {
@@ -376,6 +382,9 @@ update_call_action (CallsHistoryRow *self)
   gtk_actionable_set_action_name (GTK_ACTIONABLE (self->button), NULL);
   gtk_actionable_set_action_target_value (GTK_ACTIONABLE (self->button), value);
   gtk_actionable_set_action_name (GTK_ACTIONABLE (self->button), name);
+#ifdef HAVE_PRIEL
+  update_swipe_actions (self, name, value);
+#endif
 }
 
 
@@ -400,7 +409,7 @@ calls_history_row_set_group (CallsHistoryRow *self,
 
   if (!group) {
 #ifdef HAVE_PRIEL
-    update_swipe_actions (self);
+    update_swipe_actions (self, NULL, NULL);
 #endif
     return;
   }
@@ -432,7 +441,4 @@ calls_history_row_set_group (CallsHistoryRow *self,
 
   update_actions (self);
   update_call_action (self);
-#ifdef HAVE_PRIEL
-  update_swipe_actions (self);
-#endif
 }
