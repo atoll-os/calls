@@ -449,6 +449,35 @@ test_undo_two (void)
 }
 
 
+/* With text at 150 % a phone has room for one word and "Undo", both whole */
+static void
+test_toast_with_large_text (void)
+{
+  g_autoptr (GListStore) store = new_store ();
+  GtkWidget *box = GTK_WIDGET (calls_history_box_new (G_LIST_MODEL (store)));
+  GtkWidget *window, *button, *title;
+  int dpi;
+
+  g_object_get (gtk_settings_get_default (), "gtk-xft-dpi", &dpi, NULL);
+  g_object_set (gtk_settings_get_default (), "gtk-xft-dpi", 96 * 1024 * 3 / 2, NULL);
+  window = new_window (box, 360, 700);
+  /* as the main window does */
+  gtk_widget_add_css_class (window, "narrow");
+
+  g_assert_true (gtk_widget_activate_action (find (box, CALLS_TYPE_HISTORY_ROW), "row-history.delete-call", NULL));
+  spin (500);
+  button = find_button (window, "Undo");
+  g_assert_nonnull (button);
+  g_assert_false (pango_layout_is_ellipsized (gtk_label_get_layout (GTK_LABEL (find (button, GTK_TYPE_LABEL)))));
+  title = find (gtk_widget_get_parent (button), GTK_TYPE_LABEL);
+  g_assert_cmpstr (gtk_label_get_text (GTK_LABEL (title)), ==, "Deleted");
+  g_assert_false (pango_layout_is_ellipsized (gtk_label_get_layout (GTK_LABEL (title))));
+
+  gtk_window_destroy (GTK_WINDOW (window));
+  g_object_set (gtk_settings_get_default (), "gtk-xft-dpi", dpi, NULL);
+}
+
+
 /* The row belongs to another call while its menu is open: that call must not be deleted instead */
 static void
 test_menu_keeps_call (void)
@@ -822,6 +851,7 @@ main (int   argc,
   g_test_add_func ("/Calls/History/long", test_long);
   g_test_add_func ("/Calls/History/undo", test_undo);
   g_test_add_func ("/Calls/History/undo_two", test_undo_two);
+  g_test_add_func ("/Calls/History/toast-with-large-text", test_toast_with_large_text);
   g_test_add_func ("/Calls/History/details", test_details);
   g_test_add_func ("/Calls/History/menu_keeps_call", test_menu_keeps_call);
 #ifdef HAVE_PRIEL

@@ -118,3 +118,9 @@ window.narrow headerbar windowcontrols > button.image-button {
   padding: 10px;
   border: none;
 }
+
+/* With large text "Deleted" and "Undo" fit beside each other in 360 px */
+window.narrow toast button.text-button {
+  padding-left: 8px;
+  padding-right: 8px;
+}

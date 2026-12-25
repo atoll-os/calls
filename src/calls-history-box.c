@@ -229,8 +229,13 @@ delete_with_undo (CallsHistoryBox *self,
     toast = g_object_ref (self->undo_toast);
   }
 
-  title = g_strdup_printf (ngettext ("Call deleted", "%u calls deleted", self->deleted->len),
-                           self->deleted->len);
+  /* With large text a phone has room for one word next to "Undo" */
+  if (gtk_widget_get_width (overlay) < adw_length_unit_to_px (ADW_LENGTH_UNIT_SP, 300, gtk_widget_get_settings (overlay)))
+    /* Translators: Calls were deleted. One short word */
+    title = g_strdup (_("Deleted"));
+  else
+    title = g_strdup_printf (ngettext ("Call deleted", "%u calls deleted", self->deleted->len),
+                             self->deleted->len);
   adw_toast_set_title (toast, title);
   /* if it is on the screen already, this gives it its full time again */
   adw_toast_overlay_add_toast (ADW_TOAST_OVERLAY (overlay), toast);
