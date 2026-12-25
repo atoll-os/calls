@@ -935,6 +935,45 @@ test_menu (void)
 }
 
 
+static guint
+check_buttons (GtkWidget *widget)
+{
+  guint n_buttons = 0;
+
+  for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child)) {
+    graphene_rect_t bounds;
+
+    if (!GTK_IS_BUTTON (child) || !gtk_widget_get_mapped (child)) {
+      n_buttons += check_buttons (child);
+      continue;
+    }
+
+    g_assert_true (gtk_widget_compute_bounds (child, child, &bounds));
+    g_test_message ("%gx%g", bounds.size.width, bounds.size.height);
+    g_assert_cmpfloat (bounds.size.width, >=, 44);
+    g_assert_cmpfloat (bounds.size.height, >=, 44);
+    n_buttons++;
+  }
+
+  return n_buttons;
+}
+
+
+/* In a phone's window the buttons of the header bar are large enough for a finger */
+static void
+test_large_buttons (void)
+{
+  GtkWidget *window = new_window (NULL, 360, 720);
+  GtkWidget *header = find (window, ADW_TYPE_HEADER_BAR);
+
+  spin (300);
+  g_assert_cmpuint (check_buttons (header), >=, 2);
+  /* As in the other apps */
+  g_assert_cmpint (gtk_widget_get_height (header), <=, 47);
+  close_window (window);
+}
+
+
 static void
 test_pictures (void)
 {
@@ -1099,6 +1138,7 @@ main (int   argc,
   g_test_add_func ("/Calls/Contacts/block_contact", test_block_contact);
   g_test_add_func ("/Calls/Contacts/preferences", test_preferences);
   g_test_add_func ("/Calls/Contacts/menu", test_menu);
+  g_test_add_func ("/Calls/Contacts/large-buttons", test_large_buttons);
   g_test_add_func ("/Calls/Contacts/pictures", test_pictures);
 
   return g_test_run ();

@@ -6,6 +6,7 @@
     <property name="hide-on-close">True</property>
     <property name="width-request">360</property>
     <property name="height-request">294</property>
+    <signal name="notify::current-breakpoint" handler="window_breakpoint_cb"/>
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 510sp</condition>

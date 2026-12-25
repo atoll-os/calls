@@ -89,3 +89,38 @@ button.letter > label {
 .contact-number {
   padding: 6px 6px 6px 12px;
 }
+
+/* A phone's header bar: 44 px to touch, 34 px to see. The border is a part of
+ * the button, but not painted. The same in all of Atoll's apps, until Priel has
+ * it (https://github.com/atoll-os/priel/issues/50). */
+window.narrow headerbar button {
+  min-height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border: 5px solid transparent;
+  border-radius: 14px;
+  background-clip: padding-box;
+  margin: -5px -3px;
+  outline-offset: -7px;
+}
+
+window.narrow headerbar button.image-button,
+window.narrow headerbar menubutton > button {
+  min-width: 34px;
+  padding: 0;
+}
+
+/* The rest is padding: as a least width it would make the circle in a sheet as
+ * large as the button */
+window.narrow headerbar windowcontrols > button.image-button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 10px;
+  border: none;
+}
+
+/* With large text "Deleted" and "Undo" fit beside each other in 360 px */
+window.narrow toast button.text-button {
+  padding-left: 8px;
+  padding-right: 8px;
+}

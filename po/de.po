@@ -859,6 +859,11 @@ msgstr "%s · Blockiert"
 msgid "Block"
 msgstr "Blockieren"
 
+#. Translators: One short word
+#: src/calls-history-box.c
+msgid "Deleted"
+msgstr "Gelöscht"
+
 #~ msgid "Whether to present the main window on startup"
 #~ msgstr "Legt fest, ob beim Start das Hauptfenster angezeigt werden soll"
 
