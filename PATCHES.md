@@ -57,6 +57,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | po: German for the main menu | Atoll | |
 | history: Undo all deletions with one toast | Atoll | as in Contacts and Clocks |
 | record-store: Keep calls from before the history is read | Atoll | they were lost, or in the history twice |
+| main-window: Buttons for a finger | Atoll | until Priel has it, [priel#50](https://github.com/atoll-os/priel/issues/50) |
 
 ## libcall-ui
 
