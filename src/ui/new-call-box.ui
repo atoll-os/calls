@@ -63,6 +63,7 @@
                     <child>
                       <object class="GtkButton" id="dial_result_btn">
                         <property name="icon-name">call-start-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Call</property>
                         <signal name="clicked" handler="dial_result_clicked_cb" swapped="yes"/>
                         <style>
                           <class name="rounded-button"/>

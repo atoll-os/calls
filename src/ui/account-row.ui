@@ -13,6 +13,9 @@
     <child>
       <object class="GtkSwitch" id="online_switch">
         <property name="valign">center</property>
+        <accessibility>
+          <property name="label" translatable="yes" comments="Translators: the name of a switch: whether a VoIP account is connected">Online</property>
+        </accessibility>
         <signal name="state-set" handler="on_online_switched" swapped="no"/>
       </object>
     </child>

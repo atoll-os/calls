@@ -20,6 +20,7 @@
 #include "calls-message-source.h"
 #include "calls-plugin-manager.h"
 #include "calls-ui-call-data.h"
+#include "frame-warnings.h"
 
 #include <glib/gi18n.h>
 #include <adwaita.h>
@@ -339,22 +340,9 @@ end_calls (void)
 }
 
 
-/* GDK warns about its own frame clock now and then when the machine is busy */
-static gboolean
-is_fatal (const char     *log_domain,
-          GLogLevelFlags  log_level,
-          const char     *message,
-          gpointer        user_data)
-{
-  return !strstr (message, "gdk_frame_timings");
-}
-
-
 static GtkWidget *
 new_window (void)
 {
-  g_test_log_set_fatal_handler (is_fatal, NULL);
-
   return GTK_WIDGET (calls_call_window_new (app));
 }
 
@@ -677,6 +665,7 @@ main (int   argc,
   int ret;
 
   g_test_init (&argc, &argv, NULL);
+  ignore_frame_warnings ();
   textdomain (GETTEXT_PACKAGE);
   bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
   gtk_init ();

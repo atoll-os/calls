@@ -430,7 +430,7 @@ edit_form (CallsSipAccountWidget *self,
   gtk_editable_set_text (GTK_EDITABLE (self->proxy), proxy ?: "");
   gtk_editable_set_text (GTK_EDITABLE (self->display_name), display_name ?: "");
   gtk_editable_set_text (GTK_EDITABLE (self->user), user);
-  gtk_editable_set_text (GTK_EDITABLE (self->password), password);
+  gtk_editable_set_text (GTK_EDITABLE (self->password), password ?: "");
   gtk_editable_set_text (GTK_EDITABLE (self->port), port_str);
   adw_combo_row_set_selected (self->protocol, protocol_index);
   adw_combo_row_set_selected (self->media_encryption, encryption_index);

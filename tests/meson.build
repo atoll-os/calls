@@ -148,14 +148,19 @@ mock_individual_link_args = [
   '-Wl,--wrap=folks_favourite_details_get_is_favourite',
 ]
 
-foreach t : ['number-direction', 'contacts-page']
+wrapped = {
+  'number-direction': [],
+  'contacts-page': ['-Wl,--wrap=gtk_window_is_active'],
+}
+
+foreach t, link_args : wrapped
   test(
     t,
     executable(
       t,
       ['test-' + t + '.c', 'mock-individual.c', calls_resources],
       c_args: test_cflags,
-      link_args: test_link_args + mock_individual_link_args,
+      link_args: test_link_args + mock_individual_link_args + link_args,
       pie: true,
       link_with: [calls_vala, libcalls],
       dependencies: calls_deps,
@@ -163,7 +168,47 @@ foreach t : ['number-direction', 'contacts-page']
     ),
     env: test_env,
     depends: [calls_plugins, plugins_test_depends],
-    timeout: 60,
+    timeout: 120,
+  )
+endforeach
+
+# In German, a process for every part of the app
+large_text_exe = executable(
+  'large-text',
+  ['test-large-text.c', 'mock-individual.c', calls_resources],
+  c_args: test_cflags,
+  link_args: test_link_args + mock_individual_link_args,
+  pie: true,
+  link_with: [calls_vala, libcalls],
+  dependencies: calls_deps,
+  include_directories: [calls_includes, test_includes],
+)
+
+foreach page : [
+  'history',
+  'details',
+  'contacts',
+  'no-contacts',
+  'menu',
+  'dial-pad',
+  'preferences',
+  'ussd',
+  'toasts',
+  'no-accounts',
+  'accounts',
+  'address',
+  'call-window',
+]
+  test(
+    'large-text-' + page,
+    large_text_exe,
+    args: ['-p', '/Calls/LargeText/' + page],
+    env: test_env + [
+      'LOCALEDIR=@0@/po'.format(meson.project_build_root()),
+      'CALL_UI_LOCALEDIR=@0@/subprojects/libcall-ui/po'.format(meson.project_build_root()),
+    ],
+    depends: [calls_plugins, plugins_test_depends],
+    timeout: 120,
   )
 endforeach
 

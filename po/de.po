@@ -216,11 +216,11 @@ msgstr "Ein interner Fehler ist aufgetreten"
 #: src/calls-account-overview.c:193
 #, c-format
 msgid "Edit account: %s"
-msgstr "Konto bearbeiten: %s"
+msgstr "Konto: %s"
 
 #: src/calls-account-overview.c:200
 msgid "Add new account"
-msgstr "Neues Konto hinzufügen"
+msgstr "Konto"
 
 #: src/calls-account-overview.c:441
 msgid "VoIP Accounts"
@@ -315,7 +315,7 @@ msgstr "Kontakte"
 
 #: src/calls-main-window.c:379
 msgid "Dial Pad"
-msgstr "Ziffernblock"
+msgstr "Tastenfeld"
 
 #: src/calls-notifier.c:53
 msgid "Missed call"
@@ -505,12 +505,12 @@ msgstr "DBus nicht verfügbar"
 
 #: plugins/provider/sip/calls-sip-account-widget.c:644
 msgid "No encryption"
-msgstr "Keine Verschlüsselung"
+msgstr "Keine"
 
 #. TODO Optional encryption
 #: plugins/provider/sip/calls-sip-account-widget.c:651
 msgid "Force encryption"
-msgstr "Verschlüsselung erzwingen"
+msgstr "Erzwingen"
 
 #: plugins/provider/sip/calls-sip-call.c:123
 msgid "Cryptographic key exchange unsuccessful"
@@ -542,7 +542,7 @@ msgstr "Passwort"
 
 #: plugins/provider/sip/sip-account-widget.ui:82
 msgid "Display Name (Optional)"
-msgstr "Angezeigter Name (optional)"
+msgstr "Name (optional)"
 
 #: plugins/provider/sip/sip-account-widget.ui:92
 msgid "Port"
@@ -554,7 +554,7 @@ msgstr "Transport"
 
 #: plugins/provider/sip/sip-account-widget.ui:107
 msgid "Media Encryption"
-msgstr "Medien-Verschlüsselung"
+msgstr "Verschlüsselung"
 
 #: plugins/provider/sip/sip-account-widget.ui:113
 msgid "Proxy (Optional)"
@@ -641,7 +641,7 @@ msgstr "Ausgehend"
 #. Translators: a call in the history to somebody who did not answer it
 #: src/calls-call-group.c:97
 msgid "Not answered"
-msgstr "Nicht angenommen"
+msgstr "Keine Antwort"
 
 #: src/calls-dial-suggestions.c:188
 msgid "Matching contacts"
@@ -868,6 +868,16 @@ msgstr "Fenster schließen"
 #: src/calls-history-box.c
 msgid "Deleted"
 msgstr "Gelöscht"
+
+#. Translators: The number may call again. One short word
+#: src/calls-main-window.c:203 src/calls-preferences-dialog.c:52
+msgid "Allowed"
+msgstr "Erlaubt"
+
+#. Translators: the name of a switch: whether a VoIP account is connected
+#: src/ui/account-row.ui:19
+msgid "Online"
+msgstr "Online"
 
 #~ msgid "Whether to present the main window on startup"
 #~ msgstr "Legt fest, ob beim Start das Hauptfenster angezeigt werden soll"

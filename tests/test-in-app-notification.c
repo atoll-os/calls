@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Pascal Garber
+ * Copyright (C) 2026 The Atoll authors
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */

@@ -33,16 +33,6 @@
               </object>
             </child>
             <child type="end">
-              <object class="GtkButton" id="delete_btn">
-                <property name="use-underline">True</property>
-                <property name="label" translatable="yes">_Delete</property>
-                <signal name="clicked" handler="on_delete_clicked" swapped="yes"/>
-                <style>
-                  <class name="destructive-action"/>
-                </style>
-              </object>
-            </child>
-            <child type="end">
               <object class="GtkSpinner" id="spinner_edit"/>
             </child>
           </object>
@@ -128,6 +118,24 @@
                   <object class="AdwSwitchRow" id="auto_connect_switch">
                     <property name="title" translatable="yes">Automatically Connect</property>
                     <signal name="notify::active" handler="on_user_changed" swapped="yes"/>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <!-- Not in the header bar: a phone has no room there for it, the title and "Apply" -->
+              <object class="AdwPreferencesGroup">
+                <property name="visible" bind-source="header_edit" bind-property="visible" bind-flags="sync-create"/>
+                <child>
+                  <object class="GtkButton" id="delete_btn">
+                    <property name="halign">center</property>
+                    <property name="use-underline">True</property>
+                    <property name="label" translatable="yes">_Delete</property>
+                    <signal name="clicked" handler="on_delete_clicked" swapped="yes"/>
+                    <style>
+                      <class name="destructive-action"/>
+                      <class name="pill"/>
+                    </style>
                   </object>
                 </child>
               </object>
