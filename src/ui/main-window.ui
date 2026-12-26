@@ -6,7 +6,6 @@
     <property name="hide-on-close">True</property>
     <property name="width-request">360</property>
     <property name="height-request">294</property>
-    <signal name="notify::current-breakpoint" handler="window_breakpoint_cb"/>
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 510sp</condition>
@@ -14,58 +13,73 @@
         <setter object="switcher_bar" property="reveal">True</setter>
       </object>
     </child>
+    <!-- Any class that means nothing takes .priel-touch away. The other way round GTK warns about the
+         size of the buttons when the window starts narrow -->
     <child>
-      <object class="AdwToolbarView">
-        <child type="top">
-          <object class="AdwHeaderBar" id="header_bar">
-            <child type="title">
-              <object class="AdwViewSwitcher" id="title_switcher">
-                <property name="policy">wide</property>
+      <object class="AdwBreakpoint">
+        <condition>min-width: 510.1sp</condition>
+        <setter object="touch_bin" property="css-classes">wide</setter>
+      </object>
+    </child>
+    <child>
+      <object class="AdwBin" id="touch_bin">
+        <style>
+          <class name="priel-touch"/>
+        </style>
+        <property name="child">
+          <object class="AdwToolbarView">
+            <child type="top">
+              <object class="AdwHeaderBar" id="header_bar">
+                <child type="title">
+                  <object class="AdwViewSwitcher" id="title_switcher">
+                    <property name="policy">wide</property>
+                    <property name="stack">main_stack</property>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkMenuButton" id="menu_button">
+                    <property name="primary">True</property>
+                    <property name="tooltip-text" translatable="yes">Main Menu</property>
+                    <property name="menu-model">app-menu</property>
+                    <property name="icon-name">open-menu-symbolic</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <property name="content">
+              <object class="AdwToastOverlay" id="toast_overlay">
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <child>
+                      <object class="AdwBanner" id="call_banner">
+                        <property name="title" translatable="yes">Call in progress</property>
+                        <property name="button-label" translatable="yes">Back to Call</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwBanner" id="permanent_error_banner">
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwViewStack" id="main_stack">
+                        <property name="vhomogeneous">False</property>
+                        <property name="hhomogeneous">False</property>
+                        <property name="hexpand">True</property>
+                        <property name="vexpand">True</property>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </property>
+            <child type="bottom">
+              <object class="AdwViewSwitcherBar" id="switcher_bar">
                 <property name="stack">main_stack</property>
               </object>
             </child>
-            <child type="end">
-              <object class="GtkMenuButton" id="menu_button">
-                <property name="primary">True</property>
-                <property name="tooltip-text" translatable="yes">Main Menu</property>
-                <property name="menu-model">app-menu</property>
-                <property name="icon-name">open-menu-symbolic</property>
-              </object>
-            </child>
-          </object>
-        </child>
-        <property name="content">
-          <object class="AdwToastOverlay" id="toast_overlay">
-            <property name="child">
-              <object class="GtkBox">
-                <property name="orientation">vertical</property>
-                <child>
-                  <object class="AdwBanner" id="call_banner">
-                    <property name="title" translatable="yes">Call in progress</property>
-                    <property name="button-label" translatable="yes">Back to Call</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwBanner" id="permanent_error_banner">
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwViewStack" id="main_stack">
-                    <property name="vhomogeneous">False</property>
-                    <property name="hhomogeneous">False</property>
-                    <property name="hexpand">True</property>
-                    <property name="vexpand">True</property>
-                  </object>
-                </child>
-              </object>
-            </property>
           </object>
         </property>
-        <child type="bottom">
-          <object class="AdwViewSwitcherBar" id="switcher_bar">
-            <property name="stack">main_stack</property>
-          </object>
-        </child>
       </object>
     </child>
   </template>
@@ -73,6 +87,9 @@
   <object class="AdwDialog" id="ussd_dialog">
     <property name="default-widget">ussd_entry</property>
     <property name="title" translatable="yes">USSD</property>
+    <style>
+      <class name="priel-touch"/>
+    </style>
     <property name="follows-content-size">True</property>
     <property name="child">
       <object class="AdwToolbarView">

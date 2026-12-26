@@ -46,6 +46,10 @@
 #include <glib/gi18n.h>
 #include <glib-object.h>
 
+#ifdef HAVE_PRIEL
+#include <priel.h>
+#endif
+
 
 struct _CallsMainWindow {
   AdwApplicationWindow    parent_instance;
@@ -561,27 +565,6 @@ dispose (GObject *object)
 
 
 static void
-update_narrow (gpointer user_data)
-{
-  g_autoptr (CallsMainWindow) self = user_data;
-
-  if (adw_application_window_get_current_breakpoint (ADW_APPLICATION_WINDOW (self)))
-    gtk_widget_add_css_class (GTK_WIDGET (self), "narrow");
-  else
-    gtk_widget_remove_css_class (GTK_WIDGET (self), "narrow");
-}
-
-
-/* The buttons of the header bars are larger for a finger, see style.css. Not at once: the window changes its breakpoint
- * while it gives its widgets their sizes, which must not change then. */
-static void
-window_breakpoint_cb (CallsMainWindow *self)
-{
-  g_idle_add_once (update_narrow, g_object_ref (self));
-}
-
-
-static void
 calls_main_window_class_init (CallsMainWindowClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
@@ -619,7 +602,6 @@ calls_main_window_class_init (CallsMainWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, ussd_cancel_button);
   gtk_widget_class_bind_template_child (widget_class, CallsMainWindow, ussd_reply_button);
 
-  gtk_widget_class_bind_template_callback (widget_class, window_breakpoint_cb);
   gtk_widget_class_bind_template_callback (widget_class, window_ussd_cancel_clicked_cb);
   gtk_widget_class_bind_template_callback (widget_class, window_ussd_entry_changed_cb);
   gtk_widget_class_bind_template_callback (widget_class, window_ussd_reply_clicked_cb);
@@ -629,6 +611,12 @@ calls_main_window_class_init (CallsMainWindowClass *klass)
 static void
 calls_main_window_init (CallsMainWindow *self)
 {
+#ifdef HAVE_PRIEL
+  /* has the style of .priel-touch. Not every widget of Priel brings it, and it must be there before the
+   * window is shown */
+  priel_init ();
+#endif
+
   gtk_widget_init_template (GTK_WIDGET (self));
 
   g_signal_connect_object (self->ussd_dialog,

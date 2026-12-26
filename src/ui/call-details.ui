@@ -4,6 +4,9 @@
     <property name="title" translatable="yes">Call Details</property>
     <property name="content-width">380</property>
     <property name="default-widget">call</property>
+    <style>
+      <class name="priel-touch"/>
+    </style>
     <property name="child">
       <object class="AdwToolbarView">
         <child type="top">
