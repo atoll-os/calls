@@ -66,6 +66,15 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | contacts: Rows as in the app Contacts | Atoll | |
 | tests: Touch the rows with a finger | Atoll | |
 | Translate the close button of a dialog | Atoll | goes when libadwaita looks the word up in its own translations |
+| tests: Do not depend on focus, grabs and load | Atoll | belongs to "tests: The page with the contacts" and "call-window: Make it fit a phone" |
+| main-window: Let the USSD dialog fit large text | Atoll | |
+| in-app-notification: Show the whole message | Atoll | |
+| Short words next to Undo on a phone | Atoll | belongs to the blocked numbers |
+| sip: Move Delete below the account | Atoll | |
+| Name the switch and the button that had none | Atoll | |
+| po: German words that fit a phone with large text | Atoll | "Tastenfeld" for the tab; "Ziffernblock" was cut |
+| tests: Name the authors as elsewhere | Atoll | |
+| tests: Look at the whole app with large text | Atoll | |
 
 ## libcall-ui
 
@@ -119,8 +128,14 @@ them.
 - libgom 0.5.6 begins an update with the step to the version that a database has already
   (`gom_repository_migrate_cb ()`), so `calls-record-store.c` has its own steps. Upstream (libgom, file by hand).
 
+`tests/test-large-text.c` goes through the whole app in German, at 360x780 and 780x360, with text at 100 % and
+150 %. A new page or dialog belongs in there. `CALLS_TEST_SHOTS=DIR` writes a picture of every look.
+
 ## Known issues
 
+- Upstream (gtk, file by hand): GDK 4.24 warns "gdk_frame_timings_throttling_hint: runtime check failed" when a frame
+  clock is started while its frame is being prepared (`gdk_frame_clock_start ()` asks then), on X without a compositor
+  and a busy machine. The tests ignore exactly that one (`tests/frame-warnings.h`).
 - `tests/test-history.c` ended once with a segmentation fault in `delete_new_call`, in a build without Priel (2026-12-24, before
   "Keep calls from before the history is read"). The cause is not proven. That commit removes two candidates: a store
   that was closed still heard of new calls (a crash that can be repeated), and a call was written before the tables
