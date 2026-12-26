@@ -26,6 +26,7 @@
 #include "calls-manager.h"
 #include "calls-preferences-dialog.h"
 #include "calls-settings.h"
+#include "frame-warnings.h"
 #include "mock-individual.h"
 
 #include <adwaita.h>
@@ -80,14 +81,59 @@ on_timeout (gpointer data)
 }
 
 
+static gboolean
+on_tick (GtkWidget     *window,
+         GdkFrameClock *clock,
+         gpointer       data)
+{
+  guint *n_frames = data;
+
+  (*n_frames)++;
+  gtk_widget_queue_draw (window);
+
+  return *n_frames < 3 ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
+}
+
+
+/* The time is for timers. On a busy computer nothing else may have got its turn in it, so this also waits
+ * until every window has painted three frames, and then until there is nothing left to do */
 static void
 spin (guint ms)
 {
-  gboolean done = FALSE;
+  g_autolist (GtkWidget) windows = NULL;
+  gboolean done = FALSE, late = FALSE;
+  guint limit;
 
   g_timeout_add (ms, on_timeout, &done);
   while (!done)
     g_main_context_iteration (NULL, TRUE);
+
+  windows = gtk_window_list_toplevels ();
+  g_list_foreach (windows, (GFunc) g_object_ref, NULL);
+  limit = g_timeout_add_seconds (20, on_timeout, &late);
+
+  for (GList *l = windows; l; l = l->next) {
+    guint n_frames = 0, tick;
+
+    if (!gtk_widget_get_mapped (l->data))
+      continue;
+
+    tick = gtk_widget_add_tick_callback (l->data, on_tick, &n_frames, NULL);
+    while (n_frames < 3 && !late && gtk_widget_get_mapped (l->data))
+      g_main_context_iteration (NULL, TRUE);
+    if (n_frames < 3)
+      gtk_widget_remove_tick_callback (l->data, tick);
+  }
+
+  done = FALSE;
+  g_idle_add_full (G_PRIORITY_LOW, on_timeout, &done, NULL);
+  while (!done && !late)
+    g_main_context_iteration (NULL, TRUE);
+
+  /* There is always something to do in a window that paints without an end, or never */
+  if (late)
+    g_error ("The window is not done after 20 s");
+  g_source_remove (limit);
 }
 
 
@@ -273,14 +319,50 @@ find_row (GtkWidget  *box,
 }
 
 
+/* The list may show somebody else in a row until it has its size */
+static GtkWidget *
+wait_for_row (GtkWidget  *box,
+              const char *name)
+{
+  for (guint i = 0; i < 100; i++) {
+    GtkWidget *row = find_row (box, name);
+
+    if (row && gtk_widget_get_width (row) > 0 && gtk_widget_get_child_visible (gtk_widget_get_parent (row))) {
+      spin (50);
+      if (row == find_row (box, name))
+        return row;
+    }
+    spin (50);
+  }
+
+  g_assert_not_reached ();
+}
+
+
 static void
 activate_row (GtkWidget  *box,
               const char *name)
 {
-  GtkWidget *item = gtk_widget_get_parent (find_row (box, name));
+  GtkWidget *item = gtk_widget_get_parent (wait_for_row (box, name));
 
   g_assert_true (gtk_widget_activate (item));
   spin (300);
+}
+
+
+/* Only the one warning that is not about Calls does not end a test */
+static void
+test_warnings (void)
+{
+  if (g_test_subprocess ()) {
+    g_warn_message ("Gdk", "gdkframetimings.c", 1, "gdk_frame_timings_throttling_hint", "another");
+    return;
+  }
+
+  g_warn_message ("Gdk", "gdkframetimings.c", 1, "gdk_frame_timings_throttling_hint",
+                  "self->result != GDK_FRAME_PREPARING");
+  g_test_trap_subprocess (NULL, 0, G_TEST_SUBPROCESS_DEFAULT);
+  g_test_trap_assert_failed ();
 }
 
 
@@ -639,6 +721,18 @@ new_record (guint      id,
 }
 
 
+/* Who has the focus on an X server is not up to the test: other tests have their windows there too */
+static gboolean is_active;
+
+gboolean __wrap_gtk_window_is_active (GtkWindow *window);
+
+gboolean
+__wrap_gtk_window_is_active (GtkWindow *window)
+{
+  return is_active;
+}
+
+
 /* Missed calls are counted until somebody looks at them, over a restart too */
 static void
 test_missed (void)
@@ -676,14 +770,16 @@ test_missed (void)
   g_assert_cmpuint (adw_view_stack_page_get_badge_number (page), ==, 2);
   g_assert_true (adw_view_stack_page_get_needs_attention (page));
 
-  /* Nobody is there to make the window active in Xvfb, so it is not seen yet */
+  /* the page is there, but the user is in another window */
   adw_view_stack_set_visible_child_name (get_pages (window), "recent");
   spin (100);
-  g_assert_cmpuint (adw_view_stack_page_get_badge_number (page), ==, gtk_window_is_active (GTK_WINDOW (window)) ? 0 : 2);
+  g_assert_cmpuint (adw_view_stack_page_get_badge_number (page), ==, 2);
 
-  calls_settings_set_missed_calls_seen (settings, g_date_time_to_unix (now));
+  is_active = TRUE;
   g_object_notify (G_OBJECT (window), "is-active");
   g_assert_cmpuint (adw_view_stack_page_get_badge_number (page), ==, 0);
+  g_assert_cmpint (calls_settings_get_missed_calls_seen (settings), >=, g_date_time_to_unix (now));
+  is_active = FALSE;
 
   close_window (window);
 }
@@ -959,6 +1055,9 @@ test_menu (void)
     GtkWidget *button = find (window, GTK_TYPE_MENU_BUTTON);
 
     g_assert_cmpstr (gtk_widget_get_tooltip_text (button), ==, "Main Menu");
+    /* A popover takes the pointer for itself, and X refuses that as long as another test has it */
+    if (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)))
+      gtk_popover_set_autohide (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)), FALSE);
     gtk_menu_button_popup (GTK_MENU_BUTTON (button));
     spin (300);
 
@@ -1080,8 +1179,11 @@ turn (GtkWidget  *window,
     guint n_buttons = 0;
 
     gtk_window_set_default_size (GTK_WINDOW (window), widths[i], 720);
-    spin (300);
+    /* The X server answers when it gets to it */
+    for (guint j = 0; j < 100 && gtk_widget_get_width (window) != widths[i] - 10; j++)
+      spin (50);
     g_assert_cmpint (gtk_widget_get_width (window), ==, widths[i] - 10);
+    spin (100);
     assert_header (find (dialog ? GTK_WIDGET (dialog) : window, ADW_TYPE_HEADER_BAR), what,
                    gtk_widget_get_width (window), &n_buttons);
     g_assert_cmpuint (n_buttons, >, 0);
@@ -1243,27 +1345,6 @@ new_touch_window (GListStore *records)
   g_assert_cmpint (gtk_widget_get_height (window), ==, 780);
 
   return window;
-}
-
-
-/* On a busy machine the list takes its time until it has its size, and it may show somebody else in a row
- * until then */
-static GtkWidget *
-wait_for_row (GtkWidget  *box,
-              const char *name)
-{
-  for (guint i = 0; i < 100; i++) {
-    GtkWidget *row = find_row (box, name);
-
-    if (row && gtk_widget_get_width (row) > 0 && gtk_widget_get_child_visible (gtk_widget_get_parent (row))) {
-      spin (300);
-      if (row == find_row (box, name))
-        return row;
-    }
-    spin (100);
-  }
-
-  g_assert_not_reached ();
 }
 
 
@@ -1446,25 +1527,6 @@ test_pictures (void)
 }
 
 
-/* GDK can count a frame twice on an X server without a compositor, such as Xvfb. That says nothing about
- * the page, and every other warning still ends the test */
-static GLogWriterOutput
-write_log (GLogLevelFlags   level,
-           const GLogField *fields,
-           gsize            n_fields,
-           gpointer         unused)
-{
-  for (gsize i = 0; i < n_fields; i++) {
-    if (g_str_equal (fields[i].key, "MESSAGE") && fields[i].length < 0 &&
-        (g_str_has_prefix (fields[i].value, "gdk_frame_timings_submitted() called on submitted frame") ||
-         strstr (fields[i].value, "gdk_frame_timings_throttling_hint: runtime check failed")))
-      return G_LOG_WRITER_HANDLED;
-  }
-
-  return g_log_writer_default (level, fields, n_fields, unused);
-}
-
-
 int
 main (int   argc,
       char *argv[])
@@ -1479,8 +1541,6 @@ main (int   argc,
   g_autofree char *mime_file = g_build_filename (data_dir, "applications", "mimeapps.list", NULL);
   g_autofree char *applications = g_path_get_dirname (desktop_file);
 
-  g_log_set_writer_func (write_log, NULL, NULL);
-
   /* an app for messages, so that there are buttons for it */
   g_assert_no_error (error);
   g_mkdir_with_parents (applications, 0700);
@@ -1494,6 +1554,7 @@ main (int   argc,
   g_setenv ("XDG_CONFIG_HOME", data_dir, TRUE);
 
   g_test_init (&argc, &argv, NULL);
+  ignore_frame_warnings ();
   textdomain (GETTEXT_PACKAGE);
   bindtextdomain (GETTEXT_PACKAGE, g_getenv ("CALLS_TEST_LOCALEDIR") ? g_getenv ("CALLS_TEST_LOCALEDIR") : LOCALEDIR);
   gtk_init ();
@@ -1515,6 +1576,7 @@ main (int   argc,
   without_number = MOCK_INDIVIDUAL (mock_individual_new ("Aaron Test", FALSE, NULL));
   mock_individuals_add (FOLKS_INDIVIDUAL (without_number));
 
+  g_test_add_func ("/Calls/Contacts/warnings", test_warnings);
   g_test_add_func ("/Calls/Contacts/letters", test_letters);
   g_test_add_func ("/Calls/Contacts/numbers", test_numbers);
   g_test_add_func ("/Calls/Contacts/matches", test_matches);

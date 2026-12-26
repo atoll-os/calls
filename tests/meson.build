@@ -148,14 +148,19 @@ mock_individual_link_args = [
   '-Wl,--wrap=folks_favourite_details_get_is_favourite',
 ]
 
-foreach t : ['number-direction', 'contacts-page']
+wrapped = {
+  'number-direction': [],
+  'contacts-page': ['-Wl,--wrap=gtk_window_is_active'],
+}
+
+foreach t, link_args : wrapped
   test(
     t,
     executable(
       t,
       ['test-' + t + '.c', 'mock-individual.c', calls_resources],
       c_args: test_cflags,
-      link_args: test_link_args + mock_individual_link_args,
+      link_args: test_link_args + mock_individual_link_args + link_args,
       pie: true,
       link_with: [calls_vala, libcalls],
       dependencies: calls_deps,
@@ -163,7 +168,7 @@ foreach t : ['number-direction', 'contacts-page']
     ),
     env: test_env,
     depends: [calls_plugins, plugins_test_depends],
-    timeout: 60,
+    timeout: 120,
   )
 endforeach
 
