@@ -60,12 +60,9 @@ row.missed .title {
   padding: 0;
 }
 
+/* 60 px high, as in Contacts */
 .contact-row {
-  padding: 4px 12px;
-}
-
-.contact-row .name {
-  font-weight: 500;
+  padding: 6px 12px;
 }
 
 .contacts > header {

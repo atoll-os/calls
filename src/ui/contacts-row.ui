@@ -9,7 +9,7 @@
         </style>
         <child>
           <object class="AdwAvatar" id="avatar">
-            <property name="size">36</property>
+            <property name="size">48</property>
             <property name="valign">center</property>
             <property name="show-initials">True</property>
           </object>
@@ -23,9 +23,6 @@
               <object class="GtkLabel" id="name">
                 <property name="ellipsize">end</property>
                 <property name="xalign">0</property>
-                <style>
-                  <class name="name"/>
-                </style>
               </object>
             </child>
             <child>

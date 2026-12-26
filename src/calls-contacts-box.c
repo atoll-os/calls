@@ -358,12 +358,15 @@ on_setup_header (GtkSignalListItemFactory *factory,
 {
   GtkWidget *label = gtk_label_new (NULL);
 
+  gtk_widget_add_css_class (label, "heading");
+  gtk_widget_add_css_class (label, "dim-label");
 #ifdef HAVE_PRIEL
   {
     GtkWidget *button = gtk_button_new ();
     GtkWidget *content = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
     GtkWidget *arrow = gtk_image_new_from_icon_name ("pan-down-symbolic");
 
+    gtk_widget_add_css_class (arrow, "dim-label");
     gtk_box_append (GTK_BOX (content), label);
     gtk_box_append (GTK_BOX (content), arrow);
     gtk_button_set_child (GTK_BUTTON (button), content);
