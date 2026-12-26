@@ -61,6 +61,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | history: One word in the toast at large text | Atoll | "Undo" was cut off |
 | contacts: The sheet with letters is Priel's | Atoll | needs Priel 0.0.9; without Priel the letters are only titles |
 | main-window: Priel's class for a finger | Atoll | `.priel-touch`, only with Priel |
+| main-window: Buttons for a finger after a turn | Atoll | only with Priel; belongs to "Priel's class for a finger" |
 | Say in the title what the details are of | Atoll | |
 | contacts: Rows as in the app Contacts | Atoll | |
 | tests: Touch the rows with a finger | Atoll | |

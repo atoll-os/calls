@@ -564,6 +564,24 @@ dispose (GObject *object)
 }
 
 
+#ifdef HAVE_PRIEL
+/* A dialog is beside touch_bin, not in it. Like the window it is for a finger only while it is narrow */
+static void
+update_dialog_buttons (CallsMainWindow *self)
+{
+  AdwDialog *dialog = adw_application_window_get_visible_dialog (ADW_APPLICATION_WINDOW (self));
+
+  if (!dialog)
+    return;
+
+  if (adw_view_switcher_bar_get_reveal (self->switcher_bar))
+    gtk_widget_add_css_class (GTK_WIDGET (dialog), "priel-touch");
+  else
+    gtk_widget_remove_css_class (GTK_WIDGET (dialog), "priel-touch");
+}
+#endif
+
+
 static void
 calls_main_window_class_init (CallsMainWindowClass *klass)
 {
@@ -618,6 +636,12 @@ calls_main_window_init (CallsMainWindow *self)
 #endif
 
   gtk_widget_init_template (GTK_WIDGET (self));
+
+#ifdef HAVE_PRIEL
+  g_signal_connect (self, "notify::visible-dialog", G_CALLBACK (update_dialog_buttons), NULL);
+  g_signal_connect_object (self->switcher_bar, "notify::reveal", G_CALLBACK (update_dialog_buttons), self,
+                           G_CONNECT_SWAPPED);
+#endif
 
   g_signal_connect_object (self->ussd_dialog,
                            "closed",

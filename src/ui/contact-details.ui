@@ -3,9 +3,6 @@
   <template class="CallsContactDetails" parent="AdwDialog">
     <property name="title" translatable="yes">Contact</property>
     <property name="content-width">380</property>
-    <style>
-      <class name="priel-touch"/>
-    </style>
     <property name="child">
       <object class="AdwToolbarView">
         <child type="top">
