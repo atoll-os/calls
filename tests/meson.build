@@ -167,6 +167,18 @@ foreach t : ['number-direction', 'contacts-page']
   )
 endforeach
 
+# Without the environment of the others: it is in German, and looks at what a screen reader says
+test(
+  'words',
+  executable(
+    'words',
+    'test-words.c',
+    c_args: ['-DGETTEXT_PACKAGE="@0@"'.format(calls_name)],
+    dependencies: dependency('libadwaita-1'),
+  ),
+  env: ['LOCALEDIR=@0@/po'.format(meson.project_build_root())],
+)
+
 # One process per state of the call: they wait for frames and timeouts, so they run side by side
 call_window_exe = executable(
   'call-window',
