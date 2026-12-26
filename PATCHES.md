@@ -45,7 +45,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | main-window: Count the missed calls | Atoll | new key `missed-calls-seen` in the schema |
 | tests: The page with the contacts | Atoll | |
 | po: German for the contacts | Atoll | |
-| contacts: Keep the right letter at the top | Atoll | GTK 4.24 leaves the start of a shown header as it was when a contact comes in above it; only with Priel |
+| contacts: Keep the right letter at the top | Atoll | GTK 4.24 leaves the start of a shown header as it was when a contact comes in above it. Priel 0.0.8 does that itself, so this is gone again |
 | tests: Mock the contacts under LTO too | Atoll | belongs to "tests: The page with the contacts"; Debian builds with `-flto` |
 | emergency-call-types: No list, no numbers | Atoll | |
 | manager: Decline the calls of blocked numbers | Atoll | see "Blocked numbers" |
@@ -57,8 +57,13 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | po: German for the main menu | Atoll | |
 | history: Undo all deletions with one toast | Atoll | as in Contacts and Clocks |
 | record-store: Keep calls from before the history is read | Atoll | they were lost, or in the history twice |
-| main-window: Buttons for a finger | Atoll | until Priel has it, [priel#50](https://github.com/atoll-os/priel/issues/50) |
+| main-window: Buttons for a finger | Atoll | replaced by "Priel's class for a finger" |
 | history: One word in the toast at large text | Atoll | "Undo" was cut off |
+| contacts: The sheet with letters is Priel's | Atoll | needs Priel 0.0.9; without Priel the letters are only titles |
+| main-window: Priel's class for a finger | Atoll | `.priel-touch`, only with Priel |
+| Say in the title what the details are of | Atoll | |
+| contacts: Rows as in the app Contacts | Atoll | |
+| tests: Touch the rows with a finger | Atoll | |
 
 ## libcall-ui
 
@@ -80,12 +85,18 @@ tested on a phone yet. The pages are not swiped (no `PrielViewPager`): the rows 
 gesture, and the tabs are at the bottom already. In landscape the dial pad has to be scrolled, as before.
 
 `tests/test-contacts-page.c` has the contacts, in the whole main window with invented people (`tests/mock-individual.c`
-stands in for Folks). Their page is a list view: favorites, then a title for each letter. The title is a
-button that opens the letters (`calls-letter-dialog.c`), and with `PrielPinnedHeader` it stays at the top.
-The jump measures where the title is, because `priel_pinned_header_scroll_to ()` is not public; Contacts has
-the same code. The rows have no swipe: nothing is there to delete, and a swipe never calls. For the same
-reason every button and row that calls goes through `calls_widget_only_tap ()`. Xvfb has no touch, so the test
-only checks that it is in place.
+stands in for Folks). Their page is a list view: favorites, then a title for each letter. With
+Priel the title stays at the top (`PrielPinnedHeader`) and is a button that opens the letters
+(`PrielSectionSheet`). `calls_list_stay_at_top ()` is still needed with Priel 0.0.9: a new favorite came in
+120 px above the edge without it. The rows have no swipe: nothing is there to delete, and a swipe never calls. For the same
+reason every button and row that calls goes through `calls_widget_only_tap ()`. Xvfb has no touch, so there the
+test only checks that it is in place. `CALLS_TEST_INJECT=…/priel/bench/inject` adds two tests with real touches, in a
+headless mutter of 360x780: nine swipes over a contact and nine over a call, short and long, also from the button that
+calls. None may call, and a tap must.
+
+The keyboard on the screen opened with this page although nobody tapped the search, because the entry gets every key
+that is typed (`key-capture-widget`). Atoll's GTK `4.24.1+ds-1+atoll3` tells the compositor to leave the keyboard away
+until the entry itself is tapped, so nothing is changed here.
 
 ## Blocked numbers
 
@@ -113,6 +124,8 @@ them.
   were there. It has not come back since.
 - `/Calls/History/top` in the same file fails now and then on a busy machine (1 of 9 runs before and 2 of 17 after that
   commit): the first frame then shows the list 64 px further down.
+- `tests/test-application.c` now and then finds the database's write-ahead log after the last test, on a busy machine
+  (before and after "contacts: The sheet with letters is Priel's", 1 of 29 and 1 of 20 runs). Not looked into.
 
 ## Not there
 

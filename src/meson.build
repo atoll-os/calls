@@ -45,7 +45,7 @@ calls_deps = [
   libcall_ui_dep,
 ]
 
-priel_dep = dependency('priel-0', version: '>= 0.0.7', required: get_option('priel'))
+priel_dep = dependency('priel-0', version: '>= 0.0.9', required: get_option('priel'))
 if priel_dep.found()
   calls_deps += priel_dep
 endif
@@ -116,7 +116,6 @@ calls_sources = files(
   'calls-history-box.c',
   'calls-history-model.c',
   'calls-history-row.c',
-  'calls-letter-dialog.c',
   'calls-list-top.c',
   'calls-in-app-notification.c',
   'calls-log.c',

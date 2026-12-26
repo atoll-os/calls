@@ -29,7 +29,6 @@
 #include "calls-contacts-provider.h"
 #include "calls-contacts-box.h"
 #include "calls-contacts-row.h"
-#include "calls-letter-dialog.h"
 #include "calls-list-top.h"
 #include "calls-manager.h"
 #include "calls-util.h"
@@ -48,7 +47,7 @@
  * @Title: CallsContactsBox
  *
  * Favorites come first, then a section for each letter. With Priel the title of the section stays while
- * its rows pass. A click on a title offers the others to jump to.
+ * its rows pass, and a click on a title offers the others to jump to.
  *
  * No gesture on a row calls: only its button does.
  */
@@ -74,7 +73,7 @@ struct _CallsContactsBox {
   char               *wanted;       /* what is searched for */
   gboolean            narrow;
 #ifdef HAVE_PRIEL
-  guint               renew_headers_id;
+  PrielPinnedHeader  *pinned_header;
 #endif
 };
 
@@ -100,32 +99,9 @@ update_stack (CallsContactsBox *self)
 }
 
 
-#ifdef HAVE_PRIEL
-/* A GtkListHeader that is shown keeps its start when an item comes or goes above it (GTK 4.24), and the
- * title that stays at the top is looked up by that start: it was the one of another letter */
-static gboolean
-renew_headers (CallsContactsBox *self)
-{
-  g_autoptr (GtkListItemFactory) factory = g_object_ref (gtk_list_view_get_header_factory (self->list));
-
-  self->renew_headers_id = 0;
-  gtk_list_view_set_header_factory (self->list, NULL);
-  gtk_list_view_set_header_factory (self->list, factory);
-
-  return G_SOURCE_REMOVE;
-}
-#endif
-
-
 static void
 on_items_changed (CallsContactsBox *self)
 {
-#ifdef HAVE_PRIEL
-  /* once for all that come together, as at the start */
-  if (!self->renew_headers_id)
-    self->renew_headers_id = g_timeout_add (100, G_SOURCE_FUNC (renew_headers), self);
-#endif
-
   update_stack (self);
   calls_list_stay_at_top (self->list, self->scrolled_window);
 }
@@ -363,112 +339,16 @@ on_unbind_row (GtkSignalListItemFactory *factory,
 }
 
 
-/* Where the title of the section begins that @row is the first of */
-static gboolean
-get_title_top (CallsContactsBox *self,
-               GtkWidget        *row,
-               double           *top)
-{
-  GtkWidget *viewport = GTK_WIDGET (self->scrolled_window);
-  graphene_rect_t row_bounds, bounds;
-  gboolean found = FALSE;
-
-  if (!gtk_widget_compute_bounds (row, viewport, &row_bounds))
-    return FALSE;
-
-  *top = row_bounds.origin.y;
-  for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (self->list));
-       child;
-       child = gtk_widget_get_next_sibling (child)) {
-    if (g_strcmp0 (gtk_widget_get_css_name (child), "header") != 0 ||
-        !gtk_widget_get_child_visible (child) ||
-        !gtk_widget_compute_bounds (child, viewport, &bounds) ||
-        bounds.origin.y >= row_bounds.origin.y)
-      continue;
-
-    /* the last one above the row */
-    if (!found || bounds.origin.y > *top)
-      *top = bounds.origin.y;
-    found = TRUE;
-  }
-
-  return TRUE;
-}
-
-
-typedef struct {
-  GtkWidget *row;
-  guint      frames;
-  guint      still;
-} Jump;
-
-
-static gboolean
-on_jump_frame (GtkWidget     *widget,
-               GdkFrameClock *clock,
-               gpointer       user_data)
-{
-  CallsContactsBox *self = CALLS_CONTACTS_BOX (widget);
-  GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment (self->scrolled_window);
-  double before = gtk_adjustment_get_value (adjustment);
-  Jump *jump = user_data;
-  double top;
-
-  if (get_title_top (self, jump->row, &top))
-    gtk_adjustment_set_value (adjustment, before + top);
-
-  jump->still = ABS (gtk_adjustment_get_value (adjustment) - before) < 1 ? jump->still + 1 : 0;
-  return jump->still < 3 && ++jump->frames < 30 ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
-}
-
-
-static void
-jump_free (Jump *jump)
-{
-  g_object_unref (jump->row);
-  g_free (jump);
-}
-
-
-/* The list scrolls only as far as it has to for the row to be visible, so the title of its section is
- * moved to the top after that. The list also guesses the heights of rows that were never shown, and so
- * its own height: go on until the row stays where it is */
-static void
-jump_to (CallsContactsBox *self,
-         guint             position)
-{
-  GtkWidget *row;
-  Jump *jump;
-
-  gtk_list_view_scroll_to (self->list, position, GTK_LIST_SCROLL_FOCUS, NULL);
-  row = gtk_widget_get_focus_child (GTK_WIDGET (self->list));
-  if (!row)
-    return;
-
-  jump = g_new0 (Jump, 1);
-  jump->row = g_object_ref (row);
-  gtk_widget_add_tick_callback (GTK_WIDGET (self), on_jump_frame, jump, (GDestroyNotify) jump_free);
-}
-
-
+#ifdef HAVE_PRIEL
 static void
 on_header_clicked (CallsContactsBox *self)
 {
-  AdwDialog *dialog = calls_letter_dialog_new ();
-  guint n = g_list_model_get_n_items (G_LIST_MODEL (self->shown));
-  guint start, end;
+  GtkExpression *section = gtk_cclosure_expression_new (G_TYPE_STRING, NULL, 0, NULL,
+                                                        G_CALLBACK (get_section), NULL, NULL);
 
-  for (guint i = 0; i < n; i = end) {
-    g_autoptr (FolksIndividual) individual = g_list_model_get_item (G_LIST_MODEL (self->shown), i);
-    g_autofree char *section = get_section (individual);
-
-    gtk_section_model_get_section (GTK_SECTION_MODEL (self->shown), i, &start, &end);
-    calls_letter_dialog_add_section (CALLS_LETTER_DIALOG (dialog), section, start);
-  }
-
-  g_signal_connect_object (dialog, "chosen", G_CALLBACK (jump_to), self, G_CONNECT_SWAPPED);
-  adw_dialog_present (dialog, GTK_WIDGET (self));
+  adw_dialog_present (priel_section_sheet_new (self->pinned_header, section), GTK_WIDGET (self));
 }
+#endif
 
 
 static void
@@ -476,18 +356,30 @@ on_setup_header (GtkSignalListItemFactory *factory,
                  GtkListHeader            *header,
                  CallsContactsBox         *self)
 {
-  GtkWidget *button = gtk_button_new ();
-  GtkWidget *content = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
-  GtkWidget *arrow = gtk_image_new_from_icon_name ("pan-down-symbolic");
+  GtkWidget *label = gtk_label_new (NULL);
 
-  gtk_box_append (GTK_BOX (content), gtk_label_new (NULL));
-  gtk_box_append (GTK_BOX (content), arrow);
-  gtk_button_set_child (GTK_BUTTON (button), content);
-  gtk_widget_set_halign (button, GTK_ALIGN_START);
-  gtk_widget_set_tooltip_text (button, _("Jump to Another Letter"));
-  gtk_widget_add_css_class (button, "flat");
-  g_signal_connect_object (button, "clicked", G_CALLBACK (on_header_clicked), self, G_CONNECT_SWAPPED);
-  gtk_list_header_set_child (header, button);
+  gtk_widget_add_css_class (label, "heading");
+  gtk_widget_add_css_class (label, "dim-label");
+#ifdef HAVE_PRIEL
+  {
+    GtkWidget *button = gtk_button_new ();
+    GtkWidget *content = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
+    GtkWidget *arrow = gtk_image_new_from_icon_name ("pan-down-symbolic");
+
+    gtk_widget_add_css_class (arrow, "dim-label");
+    gtk_box_append (GTK_BOX (content), label);
+    gtk_box_append (GTK_BOX (content), arrow);
+    gtk_button_set_child (GTK_BUTTON (button), content);
+    gtk_widget_set_halign (button, GTK_ALIGN_START);
+    gtk_widget_set_tooltip_text (button, _("Jump to Another Letter"));
+    gtk_widget_add_css_class (button, "flat");
+    g_signal_connect_object (button, "clicked", G_CALLBACK (on_header_clicked), self, G_CONNECT_SWAPPED);
+    gtk_list_header_set_child (header, button);
+  }
+#else
+  gtk_label_set_xalign (GTK_LABEL (label), 0);
+  gtk_list_header_set_child (header, label);
+#endif
 }
 
 
@@ -496,10 +388,12 @@ on_bind_header (GtkSignalListItemFactory *factory,
                 GtkListHeader            *header,
                 CallsContactsBox         *self)
 {
-  GtkWidget *content = gtk_button_get_child (GTK_BUTTON (gtk_list_header_get_child (header)));
+  GtkWidget *label = gtk_list_header_get_child (header);
   g_autofree char *section = get_section (FOLKS_INDIVIDUAL (gtk_list_header_get_item (header)));
 
-  gtk_label_set_label (GTK_LABEL (gtk_widget_get_first_child (content)), section);
+  if (GTK_IS_BUTTON (label))
+    label = gtk_widget_get_first_child (gtk_button_get_child (GTK_BUTTON (label)));
+  gtk_label_set_label (GTK_LABEL (label), section);
 }
 
 
@@ -569,9 +463,6 @@ calls_contacts_box_dispose (GObject *object)
 {
   CallsContactsBox *self = CALLS_CONTACTS_BOX (object);
 
-#ifdef HAVE_PRIEL
-  g_clear_handle_id (&self->renew_headers_id, g_source_remove);
-#endif
   g_clear_object (&self->contacts);
   g_clear_object (&self->sorter);
   g_clear_object (&self->section_sorter);
@@ -656,15 +547,12 @@ calls_contacts_box_init (CallsContactsBox *self)
   gtk_list_view_set_model (self->list, GTK_SELECTION_MODEL (selection));
 
 #ifdef HAVE_PRIEL
-  {
-    GtkWidget *pinned_header = priel_pinned_header_new ();
-
-    g_object_ref (self->list);
-    adw_clamp_scrollable_set_child (self->clamp, NULL);
-    priel_pinned_header_set_child (PRIEL_PINNED_HEADER (pinned_header), self->list);
-    adw_clamp_scrollable_set_child (self->clamp, pinned_header);
-    g_object_unref (self->list);
-  }
+  self->pinned_header = PRIEL_PINNED_HEADER (priel_pinned_header_new ());
+  g_object_ref (self->list);
+  adw_clamp_scrollable_set_child (self->clamp, NULL);
+  priel_pinned_header_set_child (self->pinned_header, self->list);
+  adw_clamp_scrollable_set_child (self->clamp, GTK_WIDGET (self->pinned_header));
+  g_object_unref (self->list);
 #endif
 
   update_stack (self);

@@ -7,6 +7,8 @@
 /* The page with the contacts, in the whole main window. All names and numbers are invented.
  *
  * CALLS_TEST_SHOTS=DIR additionally writes pictures to DIR.
+ * CALLS_TEST_INJECT=bench/inject of Priel's source additionally plays touches, in a headless mutter with
+ * one monitor of 360x780 and PipeWire.
  */
 
 #include "calls-config.h"
@@ -20,7 +22,6 @@
 #include "calls-contacts-box.h"
 #include "calls-contacts-provider.h"
 #include "calls-contacts-row.h"
-#include "calls-letter-dialog.h"
 #include "calls-main-window.h"
 #include "calls-manager.h"
 #include "calls-preferences-dialog.h"
@@ -129,6 +130,11 @@ find_text (GtkWidget  *widget,
 
   return NULL;
 }
+
+
+/* Its header bar says what a dialog is */
+#define assert_title(dialog, title) \
+        g_assert_nonnull (find_text (find (GTK_WIDGET (dialog), ADW_TYPE_HEADER_BAR), title))
 
 
 /* A button with exactly that label */
@@ -354,13 +360,51 @@ test_list (void)
                 "Nora Pohl | Oskar Lindner, Özlem Aydın | Paula Reuter | Rasmus Thiel | Sina Ulrich | "
                 "Tom Zander | +493023125067");
 
-  /* from the first title on, which is also a button for the finger */
+  /* from the first title on, which with Priel is also a button for the finger */
+#ifdef HAVE_PRIEL
   g_assert_cmpint (gtk_widget_get_height (gtk_widget_get_ancestor (find_text (box, "Favorites"), GTK_TYPE_BUTTON)), >=, 48);
+#else
+  g_assert_nonnull (find_text (box, "Favorites"));
+#endif
   g_assert_cmpfloat (gtk_adjustment_get_value (gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (find (box, GTK_TYPE_SCROLLED_WINDOW)))), <=, 0);
 
   row = find_row (box, "Annika Brandt");
   g_assert_cmpint (gtk_widget_get_height (gtk_widget_get_parent (row)), <=, 60);
   g_assert_cmpint (gtk_widget_get_height (find_text (row, "Call")), >=, 48);
+
+  close_window (window);
+}
+
+
+static void
+on_after_paint (GdkFrameClock *clock,
+                GtkAdjustment *adjustment)
+{
+  /* the list has its size */
+  if (gtk_adjustment_get_upper (adjustment) > 0)
+    g_assert_cmpfloat (gtk_adjustment_get_value (adjustment), <=, 0);
+}
+
+
+/* Whoever is at the top sees a new favorite in every frame, and the title above it */
+static void
+test_top (void)
+{
+  GtkWidget *window = new_window (NULL, 360, 720);
+  GtkWidget *box = show_contacts (window);
+  GtkWidget *scrolled_window = find (box, GTK_TYPE_SCROLLED_WINDOW);
+  GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (scrolled_window));
+  GdkFrameClock *clock = gtk_widget_get_frame_clock (window);
+
+  g_signal_connect (clock, "after-paint", G_CALLBACK (on_after_paint), adjustment);
+  mock_individual_set_favourite (without_number, TRUE);
+  mock_individual_set_numbers (without_number, "cell:+4915550199");
+  spin (500);
+  g_assert_nonnull (find_row (box, "Aaron Test"));
+  mock_individual_set_numbers (without_number, NULL);
+  mock_individual_set_favourite (without_number, FALSE);
+  spin (500);
+  g_signal_handlers_disconnect_by_func (clock, on_after_paint, adjustment);
 
   close_window (window);
 }
@@ -476,12 +520,13 @@ is_only_tapped (GtkWidget *widget)
 static void
 test_call (void)
 {
-  GtkWidget *window = new_window (NULL, 360, 720);
+  GtkWidget *window = new_window (NULL, 360, 900);
   GtkWidget *box = show_contacts (window);
   GtkWidget *label, *number;
 
   activate_row (box, "Annika Brandt");
   g_assert_true (CALLS_IS_CONTACT_DETAILS (get_dialog (window)));
+  assert_title (get_dialog (window), "Contact");
   g_assert_cmpuint (left_app->len, ==, 0);
   g_assert_nonnull (find_text (GTK_WIDGET (get_dialog (window)), "+4915550102"));
   adw_dialog_force_close (get_dialog (window));
@@ -522,6 +567,7 @@ test_call (void)
 static void
 test_jump (void)
 {
+#ifdef HAVE_PRIEL
   GtkWidget *window = new_window (NULL, 360, 500);
   GtkWidget *box = show_contacts (window);
   GtkWidget *scrolled_window = find (box, GTK_TYPE_SCROLLED_WINDOW);
@@ -534,7 +580,7 @@ test_jump (void)
 
   click (find_text (box, "Favorites"));
   dialog = get_dialog (window);
-  g_assert_true (CALLS_IS_LETTER_DIALOG (dialog));
+  g_assert_true (PRIEL_IS_SECTION_SHEET (dialog));
   click (find_text (GTK_WIDGET (dialog), "L"));
   spin (500);
   g_assert_null (get_dialog (window));
@@ -546,7 +592,6 @@ test_jump (void)
   g_assert_cmpfloat (bounds.origin.y, >=, 48);
   g_assert_cmpfloat (bounds.origin.y, <, 60);
 
-#ifdef HAVE_PRIEL
   /* the title stays while the rows pass */
   {
     GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (scrolled_window));
@@ -574,9 +619,11 @@ test_jump (void)
     mock_individual_set_numbers (without_number, NULL);
     spin (400);
   }
-#endif
 
   close_window (window);
+#else
+  g_test_skip ("Built without Priel");
+#endif
 }
 
 
@@ -657,6 +704,7 @@ test_call_details (void)
   dialog = calls_call_details_new (group);
   adw_dialog_present (dialog, window);
   spin (300);
+  assert_title (dialog, "Call Details");
   g_assert_true (is_only_tapped (gtk_widget_get_ancestor (find_text (GTK_WIDGET (dialog), "Call"), GTK_TYPE_BUTTON)));
   click (find_text (GTK_WIDGET (dialog), "Copy Number"));
   assert_dialled ("copy-number +4915550177");
@@ -959,19 +1007,284 @@ check_buttons (GtkWidget *widget)
 }
 
 
-/* In a phone's window the buttons of the header bar are large enough for a finger */
+/* In a phone's window the buttons of the header bars are large enough for a finger, also in the dialogs */
 static void
 test_large_buttons (void)
 {
+#ifdef HAVE_PRIEL
   GtkWidget *window = new_window (NULL, 360, 720);
   GtkWidget *header = find (window, ADW_TYPE_HEADER_BAR);
+  GtkWidget *box, *button;
+  graphene_rect_t bounds;
 
   spin (300);
   g_assert_cmpuint (check_buttons (header), >=, 2);
   /* As in the other apps */
   g_assert_cmpint (gtk_widget_get_height (header), <=, 47);
+
+  box = show_contacts (window);
+  activate_row (box, "Annika Brandt");
+  g_assert_cmpuint (check_buttons (find (GTK_WIDGET (get_dialog (window)), ADW_TYPE_HEADER_BAR)), ==, 1);
+  close_window (window);
+
+  /* with a mouse they are as in any other window */
+  window = new_window (NULL, 900, 720);
+  button = find (find (window, GTK_TYPE_MENU_BUTTON), GTK_TYPE_BUTTON);
+  g_assert_true (gtk_widget_compute_bounds (button, button, &bounds));
+  g_assert_cmpfloat (bounds.size.height, ==, 34);
+  close_window (window);
+#else
+  g_test_skip ("Built without Priel");
+#endif
+}
+
+
+/* The same contacts look the same in Contacts */
+static void
+test_looks (void)
+{
+  GtkWidget *window = new_window (NULL, 360, 720);
+  GtkWidget *box = show_contacts (window);
+  GtkWidget *row = find_row (box, "Annika Brandt");
+
+  g_assert_cmpint (adw_avatar_get_size (ADW_AVATAR (find (row, ADW_TYPE_AVATAR))), ==, 48);
+  g_assert_cmpint (gtk_widget_get_height (row), ==, 60);
+  g_assert_true (gtk_widget_has_css_class (find_text (box, "Favorites"), "dim-label"));
   close_window (window);
 }
+
+
+static void
+on_app_action (GSimpleAction *action,
+               GVariant      *parameter,
+               gpointer       data)
+{
+  const char *target;
+
+  /* with a number, or with a number and the SIM card to use */
+  if (g_variant_is_of_type (parameter, G_VARIANT_TYPE_STRING))
+    target = g_variant_get_string (parameter, NULL);
+  else
+    g_variant_get (parameter, "(&s&s)", &target, NULL);
+
+  g_ptr_array_add (left_app, g_strdup_printf ("%s %s", g_action_get_name (G_ACTION (action)), target));
+}
+
+
+#ifdef HAVE_PRIEL
+/* One finger from @x1 to @x2 in @ms, and then still for @rest */
+static void
+touch (double x1,
+       double x2,
+       double y,
+       guint  ms,
+       guint  rest)
+{
+  g_autofree char *path = g_build_filename (g_get_user_data_dir (), "trace", NULL);
+  g_autoptr (GString) trace = g_string_new (NULL);
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GSubprocess) injector = NULL;
+  char played[16];
+
+  for (guint t = 0; t <= ms; t += 8)
+    g_string_append_printf (trace, "%u %d %d\n", t, (int) (x1 + (x2 - x1) * t / MAX (ms, 1)), (int) y);
+  /* the last line only lifts the finger */
+  g_string_append_printf (trace, "%u %d %d\n", ms + 8 + rest, (int) x2, (int) y);
+  g_file_set_contents (path, trace->str, -1, &error);
+  g_assert_no_error (error);
+
+  /* --hold: a touchscreen that is gone while its events still wait ends GDK */
+  injector = g_subprocess_new (G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error,
+                               "python3", g_getenv ("CALLS_TEST_INJECT"), "--hold", path, NULL);
+  g_assert_no_error (error);
+  {
+    GInputStream *out = g_subprocess_get_stdout_pipe (injector);
+    GPollableInputStream *pollable = G_POLLABLE_INPUT_STREAM (out);
+
+    while (!g_pollable_input_stream_is_readable (pollable))
+      spin (10);
+    g_assert_cmpint (g_input_stream_read (out, played, sizeof played, NULL, NULL), >, 0);
+  }
+  spin (400);
+  g_output_stream_close (g_subprocess_get_stdin_pipe (injector), NULL, NULL);
+  while (g_subprocess_get_identifier (injector))
+    spin (10);
+  spin (100);
+}
+
+
+static void
+get_center (GtkWidget *widget,
+            GtkWidget *window,
+            double    *x,
+            double    *y)
+{
+  graphene_rect_t bounds;
+
+  g_assert_nonnull (widget);
+  g_assert_true (gtk_widget_compute_bounds (widget, window, &bounds));
+  g_assert_cmpfloat (bounds.size.width, >, 0);
+  *x = bounds.origin.x + bounds.size.width / 2;
+  *y = bounds.origin.y + bounds.size.height / 2;
+}
+
+
+static void
+tap (GtkWidget *widget,
+     GtkWidget *window)
+{
+  double x, y;
+
+  get_center (widget, window, &x, &y);
+  g_test_message ("tap at %g, %g", x, y);
+  touch (x, x, y, 56, 0);
+}
+
+
+/* A phone's window, that begins where the monitor does */
+static GtkWidget *
+new_touch_window (GListStore *records)
+{
+  g_autoptr (GListStore) none = g_list_store_new (CALLS_TYPE_CALL_RECORD);
+  GtkWidget *window = GTK_WIDGET (calls_main_window_new (app, G_LIST_MODEL (records ? records : none)));
+
+  /* before it is shown: when it changes its size right after that, mutter 51.0 at times stops asking for
+   * frames */
+  gtk_window_fullscreen (GTK_WINDOW (window));
+  gtk_window_present (GTK_WINDOW (window));
+  spin (700);
+  g_assert_cmpint (gtk_widget_get_width (window), ==, 360);
+  g_assert_cmpint (gtk_widget_get_height (window), ==, 780);
+
+  return window;
+}
+
+
+/* On a busy machine the list takes its time until it has its size, and it may show somebody else in a row
+ * until then */
+static GtkWidget *
+wait_for_row (GtkWidget  *box,
+              const char *name)
+{
+  for (guint i = 0; i < 100; i++) {
+    GtkWidget *row = find_row (box, name);
+
+    if (row && gtk_widget_get_width (row) > 0 && gtk_widget_get_child_visible (gtk_widget_get_parent (row))) {
+      spin (300);
+      if (row == find_row (box, name))
+        return row;
+    }
+    spin (100);
+  }
+
+  g_assert_not_reached ();
+}
+
+
+/* Short and far, quick and slow, and from the button that calls */
+static const struct { int from, to; guint ms, rest; } swipes[] = {
+  { 120, 150, 32, 0 }, { 120, 220, 48, 0 }, { 40, 340, 80, 0 }, { 40, 340, 400, 0 }, { 40, 300, 200, 300 },
+  { 200, 170, 32, 0 }, { 325, 345, 32, 0 }, { 335, 315, 32, 0 }, { 325, 225, 48, 0 },
+};
+
+
+static void
+test_touch_contacts (void)
+{
+  GtkWidget *window, *box, *row;
+  double x, y;
+
+  if (!g_getenv ("CALLS_TEST_INJECT")) {
+    g_test_skip ("CALLS_TEST_INJECT is not set");
+    return;
+  }
+
+  window = new_touch_window (NULL);
+  box = show_contacts (window);
+  row = wait_for_row (box, "Annika Brandt");
+  get_center (row, window, &x, &y);
+
+  for (guint i = 0; i < G_N_ELEMENTS (swipes); i++) {
+    touch (swipes[i].from, swipes[i].to, y, swipes[i].ms, swipes[i].rest);
+    g_test_message ("%d to %d in %u ms: %u calls", swipes[i].from, swipes[i].to, swipes[i].ms, left_app->len);
+    g_assert_cmpuint (left_app->len, ==, 0);
+    g_assert_null (get_dialog (window));
+  }
+
+  /* and all of that did arrive: a tap at the same height calls */
+  tap (find_text (row, "Call"), window);
+  assert_dialled ("dial +4915550102");
+
+  /* a letter is two taps away */
+  tap (find_text (box, "Favorites"), window);
+  g_assert_true (PRIEL_IS_SECTION_SHEET (get_dialog (window)));
+  tap (find_text (GTK_WIDGET (get_dialog (window)), "L"), window);
+  spin (500);
+  g_assert_null (get_dialog (window));
+  g_assert_nonnull (find_row (box, "Lena Fischer"));
+  g_assert_cmpuint (left_app->len, ==, 0);
+
+  /* 20 px above the middle of the button, where nothing is painted */
+  get_center (find (window, GTK_TYPE_MENU_BUTTON), window, &x, &y);
+  touch (x, x, y - 20, 56, 0);
+  spin (300);
+  g_assert_true (PRIEL_IS_MENU_SHEET (get_dialog (window)));
+
+  close_window (window);
+}
+
+
+static void
+test_touch_history (void)
+{
+  static const GActionEntry dial = { "dial-tel", on_app_action, "(ss)" };
+
+  if (!g_getenv ("CALLS_TEST_INJECT")) {
+    g_test_skip ("CALLS_TEST_INJECT is not set");
+    return;
+  }
+
+  /* the button in the history is for the manager's action, which needs a modem */
+  calls_manager_get_default ();
+  g_action_map_add_action_entries (G_ACTION_MAP (app), &dial, 1, NULL);
+
+  for (guint i = 0; i <= G_N_ELEMENTS (swipes); i++) {
+    g_autoptr (GListStore) records = g_list_store_new (CALLS_TYPE_CALL_RECORD);
+    g_autoptr (GDateTime) now = g_date_time_new_now_local ();
+    g_autoptr (CallsCallRecord) record = new_record (1, TRUE, TRUE, now);
+    GtkWidget *window, *bin;
+    double x, y;
+
+    g_list_store_append (records, record);
+    window = new_touch_window (records);
+    adw_view_stack_set_visible_child_name (get_pages (window), "recent");
+    spin (300);
+    bin = find (window, PRIEL_TYPE_CONTEXT_BIN);
+    get_center (bin, window, &x, &y);
+    g_assert_true (gtk_widget_is_sensitive (find_text (bin, "Call")));
+
+    if (i < G_N_ELEMENTS (swipes)) {
+      touch (swipes[i].from, swipes[i].to, y, swipes[i].ms, swipes[i].rest);
+      g_test_message ("%d to %d in %u ms: %u calls", swipes[i].from, swipes[i].to, swipes[i].ms, left_app->len);
+      g_assert_cmpuint (left_app->len, ==, 0);
+      g_assert_null (get_dialog (window));
+    } else {
+      /* a long press opens the menu at the finger, and not as a sheet */
+      touch (120, 120, y, 0, 900);
+      g_assert_null (get_dialog (window));
+      g_assert_nonnull (find (bin, GTK_TYPE_POPOVER));
+      priel_context_bin_popdown (PRIEL_CONTEXT_BIN (bin));
+      spin (300);
+      g_assert_cmpuint (left_app->len, ==, 0);
+
+      tap (find_text (bin, "Call"), window);
+      assert_dialled ("dial-tel +4915550177");
+    }
+
+    close_window (window);
+  }
+}
+#endif
 
 
 static void
@@ -1008,11 +1321,13 @@ test_pictures (void)
     activate_row (box, "Jonas Petersen");
     save_picture (window, contact);
     adw_dialog_force_close (get_dialog (window));
+#ifdef HAVE_PRIEL
     click (find_text (box, _("Favorites")));
     save_picture (window, letters);
     click (find_text (GTK_WIDGET (get_dialog (window)), "H"));
     spin (300);
     save_picture (window, scrolled);
+#endif
     search (box, "0155 501");
     save_picture (window, found);
     search (box, "");
@@ -1042,16 +1357,6 @@ test_pictures (void)
     calls_blocklist_remove ("+4915550106");
     calls_blocklist_remove ("+4915550177");
   }
-}
-
-
-static void
-on_app_action (GSimpleAction *action,
-               GVariant      *parameter,
-               gpointer       data)
-{
-  g_ptr_array_add (left_app, g_strdup_printf ("%s %s", g_action_get_name (G_ACTION (action)),
-                                              g_variant_get_string (parameter, NULL)));
 }
 
 
@@ -1128,6 +1433,7 @@ main (int   argc,
   g_test_add_func ("/Calls/Contacts/matches", test_matches);
   g_test_add_func ("/Calls/Contacts/list", test_list);
   g_test_add_func ("/Calls/Contacts/changes", test_changes);
+  g_test_add_func ("/Calls/Contacts/top", test_top);
   g_test_add_func ("/Calls/Contacts/search", test_search);
   g_test_add_func ("/Calls/Contacts/call", test_call);
   g_test_add_func ("/Calls/Contacts/jump", test_jump);
@@ -1139,6 +1445,11 @@ main (int   argc,
   g_test_add_func ("/Calls/Contacts/preferences", test_preferences);
   g_test_add_func ("/Calls/Contacts/menu", test_menu);
   g_test_add_func ("/Calls/Contacts/large-buttons", test_large_buttons);
+  g_test_add_func ("/Calls/Contacts/looks", test_looks);
+#ifdef HAVE_PRIEL
+  g_test_add_func ("/Calls/Contacts/touch/contacts", test_touch_contacts);
+  g_test_add_func ("/Calls/Contacts/touch/history", test_touch_history);
+#endif
   g_test_add_func ("/Calls/Contacts/pictures", test_pictures);
 
   return g_test_run ();

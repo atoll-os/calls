@@ -17,7 +17,6 @@ src/calls-dial-suggestions.c
 src/calls-emergency-call-types.c
 src/calls-history-box.c
 src/calls-history-row.c
-src/calls-letter-dialog.c
 src/calls-main-window.c
 src/calls-notifier.c
 src/calls-preferences-dialog.c
