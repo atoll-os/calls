@@ -31,6 +31,10 @@
 G_BEGIN_DECLS
 void calls_in_app_notification_show (AdwToastOverlay *overlay, const gchar *message);
 
+const char *calls_in_app_notification_get_title (GtkWidget  *parent,
+                                                 const char *title,
+                                                 const char *word);
+
 G_END_DECLS
 
 #endif /* CALLS_IN_APP_NOTIFICATION_H__ */

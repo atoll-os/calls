@@ -190,7 +190,9 @@ block_numbers (CallsMainWindow    *self,
   title = g_strdup_printf (block
                            ? ngettext ("Number blocked", "%u numbers blocked", n)
                            : ngettext ("Number unblocked", "%u numbers unblocked", n), n);
-  toast = adw_toast_new (title);
+  toast = adw_toast_new (calls_in_app_notification_get_title (GTK_WIDGET (self->toast_overlay), title,
+                                                              /* Translators: The number may call again. One short word */
+                                                              block ? _("Blocked") : _("Allowed")));
   adw_toast_set_button_label (toast, _("Undo"));
   g_object_set_data_full (G_OBJECT (toast), "numbers", g_steal_pointer (&changed), (GDestroyNotify) g_strfreev);
   g_object_set_data (G_OBJECT (toast), "blocked", GINT_TO_POINTER (block));

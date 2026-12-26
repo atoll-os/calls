@@ -24,9 +24,13 @@
 
 #include "calls-in-app-notification.h"
 
+#include <glib/gi18n.h>
+
 #define DEFAULT_TIMEOUT_SECONDS 5
 /* What a toast has next to its text: margins, padding and the button that closes it */
 #define TOAST_EXTRA_WIDTH 110
+/* The same with a second button */
+#define TOAST_UNDO_EXTRA_WIDTH 160
 
 
 /* A toast does not ask how high its title is at the width that it gets */
@@ -66,4 +70,33 @@ calls_in_app_notification_show (AdwToastOverlay *overlay, const gchar *message)
   toast = g_object_new (ADW_TYPE_TOAST, "custom-title", label, NULL);
   adw_toast_set_timeout (toast, DEFAULT_TIMEOUT_SECONDS);
   adw_toast_overlay_add_toast (overlay, toast);
+}
+
+
+static int
+get_bold_width (GtkWidget  *widget,
+                const char *text)
+{
+  g_autoptr (PangoLayout) layout = gtk_widget_create_pango_layout (widget, text);
+  g_autoptr (PangoAttrList) attributes = pango_attr_list_new ();
+  int width;
+
+  pango_attr_list_insert (attributes, pango_attr_weight_new (PANGO_WEIGHT_BOLD));
+  pango_layout_set_attributes (layout, attributes);
+  pango_layout_get_pixel_size (layout, &width, NULL);
+
+  return width;
+}
+
+
+/* The title for a toast in @parent that also has "Undo": @title, or only @word when a phone has no room for
+ * both of them */
+const char *
+calls_in_app_notification_get_title (GtkWidget  *parent,
+                                     const char *title,
+                                     const char *word)
+{
+  int width = get_bold_width (parent, title) + get_bold_width (parent, _("Undo")) + TOAST_UNDO_EXTRA_WIDTH;
+
+  return width <= gtk_widget_get_width (parent) ? title : word;
 }

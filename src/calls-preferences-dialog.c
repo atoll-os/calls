@@ -5,6 +5,7 @@
  */
 
 #include "calls-blocklist.h"
+#include "calls-in-app-notification.h"
 #include "calls-manager.h"
 #include "calls-preferences-dialog.h"
 #include "calls-settings.h"
@@ -45,7 +46,10 @@ on_unblock_clicked (CallsPreferencesDialog *self,
                     GtkButton              *button)
 {
   g_autofree char *number = g_strdup (g_object_get_data (G_OBJECT (button), "number"));
-  AdwToast *toast = adw_toast_new (ngettext ("Number unblocked", "%u numbers unblocked", 1));
+  AdwToast *toast =
+    adw_toast_new (calls_in_app_notification_get_title (GTK_WIDGET (self),
+                                                        ngettext ("Number unblocked", "%u numbers unblocked", 1),
+                                                        _("Allowed")));
 
   /* this removes the row and the button */
   calls_blocklist_remove (number);
