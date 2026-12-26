@@ -13,14 +13,6 @@
         <setter object="switcher_bar" property="reveal">True</setter>
       </object>
     </child>
-    <!-- Any class that means nothing takes .priel-touch away. The other way round GTK warns about the
-         size of the buttons when the window starts narrow -->
-    <child>
-      <object class="AdwBreakpoint">
-        <condition>min-width: 510.1sp</condition>
-        <setter object="touch_bin" property="css-classes">wide</setter>
-      </object>
-    </child>
     <child>
       <object class="AdwBin" id="touch_bin">
         <style>
@@ -82,14 +74,21 @@
         </property>
       </object>
     </child>
+    <!-- Any class that means nothing takes .priel-touch away. The other way round GTK warns about the
+         size of the buttons when the window starts narrow. It has to be below touch_bin: above it, the
+         breakpoint would remember a widget without classes, and give none back when the window is narrow
+         again -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>min-width: 510.1sp</condition>
+        <setter object="touch_bin" property="css-classes">wide</setter>
+      </object>
+    </child>
   </template>
 
   <object class="AdwDialog" id="ussd_dialog">
     <property name="default-widget">ussd_entry</property>
     <property name="title" translatable="yes">USSD</property>
-    <style>
-      <class name="priel-touch"/>
-    </style>
     <property name="follows-content-size">True</property>
     <property name="child">
       <object class="AdwToolbarView">

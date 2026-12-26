@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="CallsPreferencesDialog" parent="AdwPreferencesDialog">
-    <style>
-      <class name="priel-touch"/>
-    </style>
     <child>
       <object class="AdwPreferencesPage">
         <child>

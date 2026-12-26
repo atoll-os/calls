@@ -983,6 +983,7 @@ test_menu (void)
 }
 
 
+#ifdef HAVE_PRIEL
 static guint
 check_buttons (GtkWidget *widget)
 {
@@ -1005,6 +1006,7 @@ check_buttons (GtkWidget *widget)
 
   return n_buttons;
 }
+#endif
 
 
 /* In a phone's window the buttons of the header bars are large enough for a finger, also in the dialogs */
@@ -1032,6 +1034,90 @@ test_large_buttons (void)
   button = find (find (window, GTK_TYPE_MENU_BUTTON), GTK_TYPE_BUTTON);
   g_assert_true (gtk_widget_compute_bounds (button, button, &bounds));
   g_assert_cmpfloat (bounds.size.height, ==, 34);
+  close_window (window);
+#else
+  g_test_skip ("Built without Priel");
+#endif
+}
+
+
+#ifdef HAVE_PRIEL
+static void
+assert_header (GtkWidget  *widget,
+               const char *what,
+               int         width,
+               guint      *n_buttons)
+{
+  if (!gtk_widget_get_mapped (widget) || ADW_IS_VIEW_SWITCHER (widget))
+    return;
+
+  if (GTK_IS_BUTTON (widget)) {
+    graphene_rect_t bounds;
+
+    g_assert_true (gtk_widget_compute_bounds (widget, widget, &bounds));
+    if ((int) bounds.size.height != (width == 360 ? 44 : 34)) {
+      g_test_message ("%s at %d px: a button of %g px", what, width, bounds.size.height);
+      g_test_fail ();
+    }
+    (*n_buttons)++;
+    return;
+  }
+
+  for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child))
+    assert_header (child, what, width, n_buttons);
+}
+
+
+static void
+turn (GtkWidget  *window,
+      AdwDialog  *dialog,
+      const char *what)
+{
+  /* With the shadow */
+  const int widths[] = { 370, 910, 370 };
+
+  for (guint i = 0; i < G_N_ELEMENTS (widths); i++) {
+    guint n_buttons = 0;
+
+    gtk_window_set_default_size (GTK_WINDOW (window), widths[i], 720);
+    spin (300);
+    g_assert_cmpint (gtk_widget_get_width (window), ==, widths[i] - 10);
+    assert_header (find (dialog ? GTK_WIDGET (dialog) : window, ADW_TYPE_HEADER_BAR), what,
+                   gtk_widget_get_width (window), &n_buttons);
+    g_assert_cmpuint (n_buttons, >, 0);
+  }
+}
+#endif
+
+
+/* A phone is turned on its side and back: the buttons are for a finger, for a mouse, and for a finger again */
+static void
+test_turned (void)
+{
+#ifdef HAVE_PRIEL
+  GtkWidget *window = new_window (NULL, 360, 720);
+  AdwDialog *dialog;
+
+  turn (window, NULL, "Window");
+
+  activate_row (show_contacts (window), "Annika Brandt");
+  turn (window, get_dialog (window), "Contact");
+  adw_dialog_force_close (get_dialog (window));
+  spin (300);
+
+  dialog = calls_preferences_dialog_new ();
+  adw_dialog_present (dialog, window);
+  spin (300);
+  turn (window, dialog, "Preferences");
+  adw_dialog_force_close (dialog);
+  spin (300);
+
+  /* The USSD dialog is in the template of the window */
+  dialog = ADW_DIALOG (gtk_widget_get_template_child (window, CALLS_TYPE_MAIN_WINDOW, "ussd_dialog"));
+  adw_dialog_present (dialog, window);
+  spin (300);
+  turn (window, dialog, "USSD");
+
   close_window (window);
 #else
   g_test_skip ("Built without Priel");
@@ -1370,7 +1456,8 @@ write_log (GLogLevelFlags   level,
 {
   for (gsize i = 0; i < n_fields; i++) {
     if (g_str_equal (fields[i].key, "MESSAGE") && fields[i].length < 0 &&
-        g_str_has_prefix (fields[i].value, "gdk_frame_timings_submitted() called on submitted frame"))
+        (g_str_has_prefix (fields[i].value, "gdk_frame_timings_submitted() called on submitted frame") ||
+         strstr (fields[i].value, "gdk_frame_timings_throttling_hint: runtime check failed")))
       return G_LOG_WRITER_HANDLED;
   }
 
@@ -1445,6 +1532,7 @@ main (int   argc,
   g_test_add_func ("/Calls/Contacts/preferences", test_preferences);
   g_test_add_func ("/Calls/Contacts/menu", test_menu);
   g_test_add_func ("/Calls/Contacts/large-buttons", test_large_buttons);
+  g_test_add_func ("/Calls/Contacts/turned", test_turned);
   g_test_add_func ("/Calls/Contacts/looks", test_looks);
 #ifdef HAVE_PRIEL
   g_test_add_func ("/Calls/Contacts/touch/contacts", test_touch_contacts);
