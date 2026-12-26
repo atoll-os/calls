@@ -855,6 +855,15 @@ msgstr "%s · Blockiert"
 msgid "Block"
 msgstr "Blockieren"
 
+#. libadwaita 1.10 looks for the name of the close button of a dialog in the translations of the app
+#: src/calls-main-window.c
+msgid "Close"
+msgstr "Schließen"
+
+#: src/calls-main-window.c
+msgid "Close the window"
+msgstr "Fenster schließen"
+
 #. Translators: One short word
 #: src/calls-history-box.c
 msgid "Deleted"

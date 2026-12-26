@@ -65,6 +65,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | Say in the title what the details are of | Atoll | |
 | contacts: Rows as in the app Contacts | Atoll | |
 | tests: Touch the rows with a finger | Atoll | |
+| Translate the close button of a dialog | Atoll | goes when libadwaita looks the word up in its own translations |
 
 ## libcall-ui
 
@@ -85,6 +86,7 @@ button that hangs up. `CALLS_TEST_SHOTS=DIR build/tests/call-window` writes pict
 tested on a phone yet. The pages are not swiped (no `PrielViewPager`): the rows of the history take that
 gesture, and the tabs are at the bottom already. In landscape the dial pad has to be scrolled, as before.
 
+`tests/test-words.c` has the word on the close button of a dialog; it needs the locale `de_DE.UTF-8` or `en_US.UTF-8`.
 `tests/test-contacts-page.c` has the contacts, in the whole main window with invented people (`tests/mock-individual.c`
 stands in for Folks). Their page is a list view: favorites, then a title for each letter. With
 Priel the title stays at the top (`PrielPinnedHeader`) and is a button that opens the letters
