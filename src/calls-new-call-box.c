@@ -51,6 +51,7 @@ struct _CallsNewCallBox {
 
   GtkListBox   *origin_list_box;
   AdwComboRow  *origin_list;
+  GtkWidget    *dial_result_btn;
   CuiDialpad   *dialpad;
   CallsDialSuggestions *suggestions;
   GtkEntry     *address_entry;
@@ -335,6 +336,7 @@ calls_new_call_box_init (CallsNewCallBox *self)
 
   g_type_ensure (CALLS_TYPE_DIAL_SUGGESTIONS);
   gtk_widget_init_template (GTK_WIDGET (self));
+  calls_widget_only_tap (self->dial_result_btn);
 
   gtk_widget_set_direction (GTK_WIDGET (gtk_editable_get_delegate (GTK_EDITABLE (self->address_entry))),
                             GTK_TEXT_DIR_LTR);
@@ -396,6 +398,7 @@ calls_new_call_box_class_init (CallsNewCallBoxClass *klass)
   gtk_widget_class_bind_template_callback (widget_class, address_activate_cb);
   gtk_widget_class_bind_template_callback (widget_class, address_changed_cb);
   gtk_widget_class_bind_template_child (widget_class, CallsNewCallBox, result);
+  gtk_widget_class_bind_template_child (widget_class, CallsNewCallBox, dial_result_btn);
   gtk_widget_class_bind_template_callback (widget_class, dialpad_dialed_cb);
   gtk_widget_class_bind_template_callback (widget_class, dial_result_clicked_cb);
   gtk_widget_class_bind_template_callback (widget_class, notify_selected_index_cb);
