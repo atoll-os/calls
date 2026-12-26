@@ -753,10 +753,6 @@ msgstr "Zu einem anderen Buchstaben springen"
 msgid "Choose a Number to Call"
 msgstr "Eine Nummer zum Anrufen wählen"
 
-#: src/calls-letter-dialog.c
-msgid "Jump to"
-msgstr "Springen zu"
-
 #: src/ui/call-details.ui
 msgid "Copy Number"
 msgstr "Nummer kopieren"

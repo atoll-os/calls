@@ -20,7 +20,6 @@
 #include "calls-contacts-box.h"
 #include "calls-contacts-provider.h"
 #include "calls-contacts-row.h"
-#include "calls-letter-dialog.h"
 #include "calls-main-window.h"
 #include "calls-manager.h"
 #include "calls-preferences-dialog.h"
@@ -354,8 +353,12 @@ test_list (void)
                 "Nora Pohl | Oskar Lindner, Özlem Aydın | Paula Reuter | Rasmus Thiel | Sina Ulrich | "
                 "Tom Zander | +493023125067");
 
-  /* from the first title on, which is also a button for the finger */
+  /* from the first title on, which with Priel is also a button for the finger */
+#ifdef HAVE_PRIEL
   g_assert_cmpint (gtk_widget_get_height (gtk_widget_get_ancestor (find_text (box, "Favorites"), GTK_TYPE_BUTTON)), >=, 48);
+#else
+  g_assert_nonnull (find_text (box, "Favorites"));
+#endif
   g_assert_cmpfloat (gtk_adjustment_get_value (gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (find (box, GTK_TYPE_SCROLLED_WINDOW)))), <=, 0);
 
   row = find_row (box, "Annika Brandt");
@@ -522,6 +525,7 @@ test_call (void)
 static void
 test_jump (void)
 {
+#ifdef HAVE_PRIEL
   GtkWidget *window = new_window (NULL, 360, 500);
   GtkWidget *box = show_contacts (window);
   GtkWidget *scrolled_window = find (box, GTK_TYPE_SCROLLED_WINDOW);
@@ -534,7 +538,7 @@ test_jump (void)
 
   click (find_text (box, "Favorites"));
   dialog = get_dialog (window);
-  g_assert_true (CALLS_IS_LETTER_DIALOG (dialog));
+  g_assert_true (PRIEL_IS_SECTION_SHEET (dialog));
   click (find_text (GTK_WIDGET (dialog), "L"));
   spin (500);
   g_assert_null (get_dialog (window));
@@ -546,7 +550,6 @@ test_jump (void)
   g_assert_cmpfloat (bounds.origin.y, >=, 48);
   g_assert_cmpfloat (bounds.origin.y, <, 60);
 
-#ifdef HAVE_PRIEL
   /* the title stays while the rows pass */
   {
     GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (scrolled_window));
@@ -574,9 +577,11 @@ test_jump (void)
     mock_individual_set_numbers (without_number, NULL);
     spin (400);
   }
-#endif
 
   close_window (window);
+#else
+  g_test_skip ("Built without Priel");
+#endif
 }
 
 
@@ -1008,11 +1013,13 @@ test_pictures (void)
     activate_row (box, "Jonas Petersen");
     save_picture (window, contact);
     adw_dialog_force_close (get_dialog (window));
+#ifdef HAVE_PRIEL
     click (find_text (box, _("Favorites")));
     save_picture (window, letters);
     click (find_text (GTK_WIDGET (get_dialog (window)), "H"));
     spin (300);
     save_picture (window, scrolled);
+#endif
     search (box, "0155 501");
     save_picture (window, found);
     search (box, "");

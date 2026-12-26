@@ -77,15 +77,6 @@ row.missed .title {
   padding: 0 6px;
 }
 
-/* six letters fit next to each other on a phone */
-button.letter {
-  padding: 0;
-}
-
-button.letter > label {
-  margin: 0 6px;
-}
-
 .contact-number {
   padding: 6px 6px 6px 12px;
 }
