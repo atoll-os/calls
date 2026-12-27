@@ -151,6 +151,8 @@ calls_dial_suggestions_set_number (CallsDialSuggestions *self,
     gtk_list_box_append (self->list, new_row (g_ptr_array_index (found, i)));
 
   gtk_widget_set_visible (GTK_WIDGET (self->list), found->len > 0);
+  /* above the number, and not of the list: that would scroll with it */
+  gtk_widget_set_margin_bottom (adw_bin_get_child (ADW_BIN (self)), found->len > 0 ? 12 : 0);
 }
 
 
@@ -172,9 +174,6 @@ calls_dial_suggestions_init (CallsDialSuggestions *self)
   gtk_widget_add_css_class (list, "boxed-list");
   gtk_widget_set_visible (list, FALSE);
   gtk_widget_set_margin_top (list, 6);
-  gtk_widget_set_margin_bottom (list, 6);
-  gtk_widget_set_margin_start (list, 12);
-  gtk_widget_set_margin_end (list, 12);
   gtk_accessible_update_property (GTK_ACCESSIBLE (list),
                                   GTK_ACCESSIBLE_PROPERTY_LABEL, _("Matching contacts"),
                                   -1);

@@ -12,12 +12,14 @@
 
 /* GDK 4.24 can count a frame twice on an X server without a compositor, such as Xvfb: a clock that is started
  * while its frame is still being prepared asks for the timings of a frame that has none. That says nothing
- * about what is tested here, and every other warning still ends the test. */
+ * about what is tested here, and every other warning still ends the test. The same goes for a popover that closes
+ * while the server still answers the grab for it. */
 static inline gboolean
 is_frame_warning (const char *message)
 {
   return message &&
-         (g_str_has_prefix (message, "gdk_frame_timings_submitted() called on submitted frame") ||
+         (g_str_equal (message, "Unpaired ungrab call") ||
+          g_str_has_prefix (message, "gdk_frame_timings_submitted() called on submitted frame") ||
           strstr (message, "gdk_frame_timings_throttling_hint: runtime check failed: "
                            "(self->result != GDK_FRAME_PREPARING)"));
 }

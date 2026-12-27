@@ -2,78 +2,90 @@
 <interface>
   <template class="CallsNewCallBox" parent="AdwBin">
     <child>
-      <object class="GtkScrolledWindow">
-        <property name="hexpand">True</property>
-        <property name="vexpand">True</property>
+      <object class="AdwBreakpointBin">
+        <property name="width-request">280</property>
+        <property name="height-request">100</property>
+        <child>
+          <!-- A phone on its side, as in libcall-ui's call display -->
+          <object class="AdwBreakpoint">
+            <condition>min-width: 560px and max-height: 500px</condition>
+            <setter object="dialpad" property="wide">True</setter>
+          </object>
+        </child>
         <property name="child">
-          <object class="GtkBox" id="child">
-            <property name="orientation">vertical</property>
-            <child>
-              <object class="GtkListBox" id="origin_list_box">
-                <property name="selection-mode">none</property>
-                <property name="halign">center</property>
+          <object class="GtkScrolledWindow">
+            <property name="hexpand">True</property>
+            <property name="vexpand">True</property>
+            <property name="child">
+              <object class="GtkBox" id="child">
+                <property name="orientation">vertical</property>
                 <child>
-                  <object class="AdwComboRow" id="origin_list">
-                    <signal name="notify::selected" handler="notify_selected_index_cb" swapped="yes"/>
-                  </object>
-                </child>
-              </object>
-            </child>
-            <child>
-              <object class="GtkEntry" id="address_entry">
-                <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create|invert-boolean"/>
-                <property name="xalign">0.5</property>
-                <property name="placeholder-text" translatable="yes">Enter a VoIP address</property>
-                <signal name="activate" handler="address_activate_cb" swapped="yes"/>
-                <signal name="changed" handler="address_changed_cb" swapped="yes"/>
-                <style>
-                  <class name="address-entry"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="CallsDialSuggestions" id="suggestions">
-                <property name="vexpand">True</property>
-                <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create"/>
-              </object>
-            </child>
-            <child>
-              <object class="CuiDialpad" id="dialpad">
-                <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create"/>
-                <signal name="dialed" handler="dialpad_dialed_cb"/>
-                <signal name="notify::number" handler="number_changed_cb" swapped="yes"/>
-              </object>
-            </child>
-            <child>
-              <object class="GtkListBox" id="result_list">
-                <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create|invert-boolean"/>
-                <property name="margin-top">16</property>
-                <property name="selection-mode">none</property>
-                <child>
-                  <object class="AdwActionRow" id="result">
-                    <property name="visible">False</property>
-                    <property name="width-request">300</property>
-                    <property name="subtitle" translatable="yes">SIP Account</property>
-                    <child type="prefix">
-                      <object class="AdwAvatar">
-                        <property name="show-initials">True</property>
-                        <property name="size">36</property>
-                      </object>
-                    </child>
+                  <object class="GtkListBox" id="origin_list_box">
+                    <property name="selection-mode">none</property>
+                    <property name="halign">center</property>
                     <child>
-                      <object class="GtkButton" id="dial_result_btn">
-                        <property name="icon-name">call-start-symbolic</property>
-                        <property name="tooltip-text" translatable="yes">Call</property>
-                        <signal name="clicked" handler="dial_result_clicked_cb" swapped="yes"/>
-                        <style>
-                          <class name="rounded-button"/>
-                        </style>
+                      <object class="AdwComboRow" id="origin_list">
+                        <signal name="notify::selected" handler="notify_selected_index_cb" swapped="yes"/>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkEntry" id="address_entry">
+                    <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create|invert-boolean"/>
+                    <property name="xalign">0.5</property>
+                    <property name="placeholder-text" translatable="yes">Enter a VoIP address</property>
+                    <signal name="activate" handler="address_activate_cb" swapped="yes"/>
+                    <signal name="changed" handler="address_changed_cb" swapped="yes"/>
+                    <style>
+                      <class name="address-entry"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="CuiDialpad" id="dialpad">
+                    <property name="extra-child">
+                      <object class="CallsDialSuggestions" id="suggestions">
+                        <property name="vexpand">True</property>
+                      </object>
+                    </property>
+                    <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create"/>
+                    <signal name="dialed" handler="dialpad_dialed_cb"/>
+                    <signal name="notify::number" handler="number_changed_cb" swapped="yes"/>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkListBox" id="result_list">
+                    <property name="visible" bind-source="CallsNewCallBox" bind-property="numeric-input-only" bind-flags="sync-create|invert-boolean"/>
+                    <property name="margin-top">16</property>
+                    <property name="selection-mode">none</property>
+                    <child>
+                      <object class="AdwActionRow" id="result">
+                        <property name="visible">False</property>
+                        <property name="width-request">300</property>
+                        <property name="subtitle" translatable="yes">SIP Account</property>
+                        <child type="prefix">
+                          <object class="AdwAvatar">
+                            <property name="show-initials">True</property>
+                            <property name="size">36</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="dial_result_btn">
+                            <property name="icon-name">call-start-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Call</property>
+                            <signal name="clicked" handler="dial_result_clicked_cb" swapped="yes"/>
+                            <style>
+                              <class name="rounded-button"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
                 </child>
               </object>
-            </child>
+            </property>
           </object>
         </property>
       </object>
