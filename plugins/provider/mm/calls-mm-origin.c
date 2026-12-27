@@ -27,6 +27,7 @@
 #include "calls-mm-origin.h"
 #include "calls-origin.h"
 #include "calls-ussd.h"
+#include "calls-call-waiting.h"
 #include "calls-mm-call.h"
 #include "calls-message-source.h"
 #include "calls-util.h"
@@ -43,6 +44,7 @@ struct _CallsMMOrigin {
   MMModemLocation *location;
   MMLocation3gpp  *location_3gpp;
   MMSim           *sim;
+  CallsCallWaitingState call_waiting;
   GCancellable    *cancel;
 
   /* XXX: These should be used only for pointer comparison,
@@ -64,12 +66,15 @@ struct _CallsMMOrigin {
 static void calls_mm_origin_message_source_interface_init (CallsOriginInterface *iface);
 static void calls_mm_origin_origin_interface_init (CallsOriginInterface *iface);
 static void calls_mm_origin_ussd_interface_init (CallsUssdInterface *iface);
+static void calls_mm_origin_call_waiting_interface_init (CallsCallWaitingInterface *iface);
 
 G_DEFINE_TYPE_WITH_CODE (CallsMMOrigin, calls_mm_origin, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (CALLS_TYPE_MESSAGE_SOURCE,
                                                 calls_mm_origin_message_source_interface_init)
                          G_IMPLEMENT_INTERFACE (CALLS_TYPE_USSD,
                                                 calls_mm_origin_ussd_interface_init)
+                         G_IMPLEMENT_INTERFACE (CALLS_TYPE_CALL_WAITING,
+                                                calls_mm_origin_call_waiting_interface_init)
                          G_IMPLEMENT_INTERFACE (CALLS_TYPE_ORIGIN,
                                                 calls_mm_origin_origin_interface_init))
 
@@ -908,56 +913,88 @@ get_sim_ready_cb (MMModem      *modem,
 
 
 static void
-call_waiting_setup_cb (GObject      *obj,
-                       GAsyncResult *res,
-                       gpointer      user_data)
-{
-  g_autoptr (GError) error = NULL;
-  g_autoptr (CallsMMOrigin) self = NULL;
-  MMModemVoice *voice = MM_MODEM_VOICE (obj);
-
-  g_assert (CALLS_IS_MM_ORIGIN (user_data));
-  self = CALLS_MM_ORIGIN (user_data);
-  g_assert (voice == self->voice);
-
-  if (!mm_modem_voice_call_waiting_setup_finish (voice, res, &error)) {
-    g_warning ("Could not disable call waiting: %s", error->message);
-    return;
-  }
-
-  g_info ("Disabled call waiting on modem '%s'", self->name);
-}
-
-
-static void
 call_waiting_query_cb (GObject      *obj,
                        GAsyncResult *res,
                        gpointer      user_data)
 {
   g_autoptr (GError) error = NULL;
-  g_autoptr (CallsMMOrigin) self = NULL;
-  MMModemVoice *voice = MM_MODEM_VOICE (obj);
+  g_autoptr (CallsMMOrigin) self = CALLS_MM_ORIGIN (user_data);
   gboolean waiting;
 
-  g_assert (CALLS_IS_MM_ORIGIN (user_data));
-  self = CALLS_MM_ORIGIN (user_data);
-  g_assert (voice == self->voice);
-
-  if (!mm_modem_voice_call_waiting_query_finish (voice, res, &waiting, &error)) {
-    g_warning ("Could not query call waiting status: %s", error->message);
-    return;
+  if (mm_modem_voice_call_waiting_query_finish (MM_MODEM_VOICE (obj), res, &waiting, &error)) {
+    self->call_waiting = waiting ? CALLS_CALL_WAITING_STATE_ON : CALLS_CALL_WAITING_STATE_OFF;
+    g_debug ("Call waiting is %sabled", waiting ? "en" : "dis");
+  } else {
+    /* no reception, or a modem that cannot do it */
+    self->call_waiting = CALLS_CALL_WAITING_STATE_UNKNOWN;
+    g_debug ("Could not query call waiting status: %s", error->message);
   }
 
-  g_debug ("Call waiting is %sabled", waiting ? "en" : "dis");
-  if (waiting) {
-    g_info ("Disabling call waiting: Not implemented");
+  calls_call_waiting_answered (CALLS_CALL_WAITING (self));
+}
 
-    mm_modem_voice_call_waiting_setup (voice,
-                                       FALSE,
-                                       NULL,
-                                       call_waiting_setup_cb,
-                                       g_steal_pointer (&self));
+
+struct CallWaitingSetup {
+  CallsMMOrigin *self;
+  gboolean       enabled;
+};
+
+
+static void
+call_waiting_setup_cb (GObject      *obj,
+                       GAsyncResult *res,
+                       gpointer      user_data)
+{
+  g_autoptr (GError) error = NULL;
+  struct CallWaitingSetup *data = user_data;
+
+  if (mm_modem_voice_call_waiting_setup_finish (MM_MODEM_VOICE (obj), res, &error)) {
+    data->self->call_waiting = data->enabled ? CALLS_CALL_WAITING_STATE_ON : CALLS_CALL_WAITING_STATE_OFF;
+    g_debug ("Call waiting is now %sabled", data->enabled ? "en" : "dis");
+  } else {
+    /* it is as it was */
+    g_message ("Could not change call waiting: %s", error->message);
   }
+
+  calls_call_waiting_answered (CALLS_CALL_WAITING (data->self));
+  g_object_unref (data->self);
+  g_free (data);
+}
+
+
+static CallsCallWaitingState
+call_waiting_get_state (CallsCallWaiting *call_waiting)
+{
+  return CALLS_MM_ORIGIN (call_waiting)->call_waiting;
+}
+
+
+static void
+call_waiting_query (CallsCallWaiting *call_waiting)
+{
+  CallsMMOrigin *self = CALLS_MM_ORIGIN (call_waiting);
+
+  mm_modem_voice_call_waiting_query (self->voice,
+                                     NULL,
+                                     call_waiting_query_cb,
+                                     g_object_ref (self));
+}
+
+
+static void
+call_waiting_set_enabled (CallsCallWaiting *call_waiting,
+                          gboolean          enabled)
+{
+  CallsMMOrigin *self = CALLS_MM_ORIGIN (call_waiting);
+  struct CallWaitingSetup *data = g_new0 (struct CallWaitingSetup, 1);
+
+  data->self = g_object_ref (self);
+  data->enabled = enabled;
+  mm_modem_voice_call_waiting_setup (self->voice,
+                                     enabled,
+                                     NULL,
+                                     call_waiting_setup_cb,
+                                     data);
 }
 
 
@@ -984,11 +1021,6 @@ constructed (GObject *object)
 
   self->voice = mm_object_get_modem_voice (self->mm_obj);
   g_assert (self->voice != NULL);
-
-  mm_modem_voice_call_waiting_query (self->voice,
-                                     NULL,
-                                     call_waiting_query_cb,
-                                     g_object_ref (self));
 
   g_signal_connect (self->voice, "call-added",
                     G_CALLBACK (call_added_cb), self);
@@ -1087,6 +1119,15 @@ calls_mm_origin_ussd_interface_init (CallsUssdInterface *iface)
   iface->respond_finish = calls_mm_ussd_respond_finish;
   iface->cancel_async = calls_mm_ussd_cancel_async;
   iface->cancel_finish = calls_mm_ussd_cancel_finish;
+}
+
+
+static void
+calls_mm_origin_call_waiting_interface_init (CallsCallWaitingInterface *iface)
+{
+  iface->get_state = call_waiting_get_state;
+  iface->query = call_waiting_query;
+  iface->set_enabled = call_waiting_set_enabled;
 }
 
 

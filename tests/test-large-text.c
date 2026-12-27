@@ -565,6 +565,8 @@ look_at_preferences (void)
 {
   GtkWidget *window = new_window (NULL, "recent");
 
+  load_dummy ();
+  g_setenv ("CALLS_DUMMY_CALL_WAITING", "on", TRUE);
   show_dialog (window, calls_preferences_dialog_new (), "preferences");
   calls_blocklist_add ("+4915550106");
   calls_blocklist_add ("+4915550177");

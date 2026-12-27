@@ -130,3 +130,15 @@ t = executable(
   include_directories: [calls_includes, sip_include],
 )
 test('sdp-crypto', t, env: test_env)
+
+t = executable(
+  'mm',
+  ['test-mm.c', mm_sources],
+  c_args: test_cflags,
+  link_args: test_link_args,
+  pie: true,
+  link_with: [calls_vala, libcalls],
+  dependencies: [calls_deps, mm_deps],
+  include_directories: [calls_includes, include_directories('../mm')],
+)
+test('mm', t, env: test_env)

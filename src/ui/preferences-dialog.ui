@@ -4,6 +4,13 @@
     <child>
       <object class="AdwPreferencesPage">
         <child>
+          <!-- a switch for every line that has call waiting -->
+          <object class="AdwPreferencesGroup" id="call_waiting">
+            <property name="visible">False</property>
+            <property name="description" translatable="yes">A second call comes in while you are on the phone. Without it the caller finds the line busy. Your provider keeps this setting, also for another phone.</property>
+          </object>
+        </child>
+        <child>
           <object class="AdwPreferencesGroup" id="numbers">
             <property name="title" translatable="yes">Blocked Numbers</property>
             <property name="description" translatable="yes">Their calls are declined without a sound and only shown in the history. To block a number, open the details of a call or a contact.</property>

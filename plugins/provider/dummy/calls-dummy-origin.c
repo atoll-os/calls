@@ -23,6 +23,7 @@
  */
 
 #include "calls-dummy-origin.h"
+#include "calls-call-waiting.h"
 #include "calls-message-source.h"
 #include "calls-origin.h"
 #include "calls-dummy-call.h"
@@ -35,16 +36,20 @@ struct _CallsDummyOrigin {
   GObject  parent_instance;
   GString *name;
   GList   *calls;
+  CallsCallWaitingState call_waiting;
 };
 
 const char *emergency_numbers[] = { "123", "456", NULL };
 
 static void calls_dummy_origin_message_source_interface_init (CallsOriginInterface *iface);
 static void calls_dummy_origin_origin_interface_init (CallsOriginInterface *iface);
+static void calls_dummy_origin_call_waiting_interface_init (CallsCallWaitingInterface *iface);
 
 G_DEFINE_TYPE_WITH_CODE (CallsDummyOrigin, calls_dummy_origin, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (CALLS_TYPE_MESSAGE_SOURCE,
                                                 calls_dummy_origin_message_source_interface_init)
+                         G_IMPLEMENT_INTERFACE (CALLS_TYPE_CALL_WAITING,
+                                                calls_dummy_origin_call_waiting_interface_init)
                          G_IMPLEMENT_INTERFACE (CALLS_TYPE_ORIGIN,
                                                 calls_dummy_origin_origin_interface_init))
 
@@ -315,6 +320,65 @@ calls_dummy_origin_class_init (CallsDummyOriginClass *klass)
 static void
 calls_dummy_origin_message_source_interface_init (CallsOriginInterface *iface)
 {
+}
+
+
+/* For tests: CALLS_DUMMY_CALL_WAITING is "on" or "off" for what the network has, and "fixed" for one that has
+ * it and refuses to change it. Without it there is no call waiting */
+static CallsCallWaitingState
+call_waiting_get_state (CallsCallWaiting *call_waiting)
+{
+  return CALLS_DUMMY_ORIGIN (call_waiting)->call_waiting;
+}
+
+
+static gboolean
+on_call_waiting_answer (gpointer data)
+{
+  calls_call_waiting_answered (CALLS_CALL_WAITING (data));
+  return G_SOURCE_REMOVE;
+}
+
+
+static void
+answer_call_waiting (CallsDummyOrigin *self)
+{
+  g_timeout_add_full (G_PRIORITY_DEFAULT, 50, on_call_waiting_answer, g_object_ref (self), g_object_unref);
+}
+
+
+static void
+call_waiting_query (CallsCallWaiting *call_waiting)
+{
+  CallsDummyOrigin *self = CALLS_DUMMY_ORIGIN (call_waiting);
+  const char *network = g_getenv ("CALLS_DUMMY_CALL_WAITING");
+
+  self->call_waiting = !network ? CALLS_CALL_WAITING_STATE_UNKNOWN :
+                       g_str_equal (network, "off") ? CALLS_CALL_WAITING_STATE_OFF : CALLS_CALL_WAITING_STATE_ON;
+  answer_call_waiting (self);
+}
+
+
+static void
+call_waiting_set_enabled (CallsCallWaiting *call_waiting,
+                          gboolean          enabled)
+{
+  CallsDummyOrigin *self = CALLS_DUMMY_ORIGIN (call_waiting);
+
+  if (g_strcmp0 (g_getenv ("CALLS_DUMMY_CALL_WAITING"), "fixed") != 0) {
+    g_setenv ("CALLS_DUMMY_CALL_WAITING", enabled ? "on" : "off", TRUE);
+    self->call_waiting = enabled ? CALLS_CALL_WAITING_STATE_ON : CALLS_CALL_WAITING_STATE_OFF;
+  }
+  answer_call_waiting (self);
+}
+
+
+static void
+calls_dummy_origin_call_waiting_interface_init (CallsCallWaitingInterface *iface)
+{
+  iface->get_state = call_waiting_get_state;
+  iface->query = call_waiting_query;
+  iface->set_enabled = call_waiting_set_enabled;
 }
 
 
