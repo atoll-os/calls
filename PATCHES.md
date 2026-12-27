@@ -77,6 +77,9 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | tests: Look at the whole app with large text | Atoll | |
 | tests: Close a popover while it opens | Atoll | belongs to "tests: Do not depend on focus, grabs and load" |
 | new-call-box: Show all keys on a phone's side | Atoll | needs libcall-ui's wide dial pad |
+| call-window: Ask what becomes of the first call | Atoll | hold or hang up, for a call that comes in during another one; not tested with a modem |
+| mm: Leave call waiting as it is | Atoll | with a switch in the preferences; upstream turns it off at every start |
+| po: German for call waiting | Atoll | |
 
 ## libcall-ui
 
@@ -154,20 +157,30 @@ them.
 **Mailbox.** A long press on 1 could call it, but ModemManager 1.24 names no mailbox number, neither on D-Bus nor
 in libmm-glib. It would need a number that the user or a list keeps.
 
-**A second call.** Answering one that comes in, holding and switching are there (`calls-mm-call.c`,
-`calls-call-window.c`), not tested with a modem. Missing:
+**A second call.** Built, and tested with the dummy provider and a stand-in for ModemManager
+(`plugins/provider/tests/test-mm.c`), not with a modem or a network:
 
-- Modem and network: with GSM and VoLTE the network has to offer call waiting and hold, and with VoLTE the modem has
-  to pass the states of both calls on. Nobody has tried that on the OnePlus 6T.
-- ModemManager has what is needed: `CallWaitingSetup`, `HoldAndAccept`, `HangupAndAccept`, `Transfer`,
-  `JoinMultiparty`.
-- Calls turns call waiting off in the network at every start (`call_waiting_query_cb ()`), from the time when it
-  could not show a second call. So the second caller gets a busy tone. It would have to leave that alone, or offer a
-  setting.
-- `dial ()` in `calls-mm-origin.c` does nothing while there is a call. It would have to hold the first one and wait
-  for that.
-- The call window needs a button that leads to the dial pad and the contacts for a second call, one to join both,
-  and "hang up and answer" for a call that waits.
+- While a call is active, one that comes in on the same line has "Hold and answer", "Hang up and answer" and
+  "Decline" instead of the slider. The other call is above, with its state, and "Switch" once it is on hold.
+  When a third call comes in there is no "Hold and answer", since a network holds only one.
+- Call waiting is left as the network has it. The preferences show it and change it. Calls turned it off at every
+  start since 2023 (`205f6915`, "As Calls cannot deal with call waiting we should disable it entirely"), also
+  because the BM818 modem of the Librem 5 lost its audio when a waiting call ended
+  ([OS-issues#311](https://source.puri.sm/Librem5/OS-issues/-/issues/311)). The network keeps that: who had an
+  earlier version finds it off, and turns it on once.
+
+Only real calls show whether the network offers call waiting and hold, whether the modem of the OnePlus 6T reports
+both calls (also with VoLTE), and whether there is audio after switching and after a waiting call ended.
+
+Missing:
+
+- A second call that goes out. `dial ()` in `calls-mm-origin.c` does nothing while there is a call: it has to hold
+  the first one, wait until ModemManager says it is held, dial, and take the first one back when that fails. The
+  call window needs a button that leads to the dial pad and the contacts.
+- Joining both calls: ModemManager has `JoinMultiparty`, and the calls have `Multiparty`. The window would have to
+  show both names, one time, and "Hang up" for both.
+- A SIP call next to a cellular one, and a call that comes in while another one is still dialing, have the slider as
+  before.
 
 Planned, taken as ideas from VibeOS's dialer (its code only up to the MIT-licensed `6f1972ca`):
 call recording with a voicemail button in the history, tones while dialling,

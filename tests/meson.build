@@ -138,6 +138,22 @@ test(
   timeout: 90,
 )
 
+test(
+  'call-waiting',
+  executable(
+    'call-waiting',
+    ['test-call-waiting.c', calls_resources],
+    c_args: test_cflags,
+    link_args: test_link_args,
+    pie: true,
+    link_with: [calls_vala, libcalls],
+    dependencies: calls_deps,
+    include_directories: [calls_includes, test_includes],
+  ),
+  env: test_env,
+  depends: [calls_plugins, plugins_test_depends],
+)
+
 # Contacts without an address book. Only functions of a shared library: with -flto the compiler has
 # bound the calls inside of Calls before the linker gets to wrap them
 mock_individual_link_args = [
@@ -247,6 +263,7 @@ foreach c : [
   'hang_up_error',
   'close',
   'swap',
+  'waiting',
   'back_to_call',
 ]
   test(

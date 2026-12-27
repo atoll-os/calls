@@ -5,6 +5,7 @@
  */
 
 #include "calls-blocklist.h"
+#include "calls-call-waiting.h"
 #include "calls-in-app-notification.h"
 #include "calls-manager.h"
 #include "calls-preferences-dialog.h"
@@ -29,6 +30,7 @@ struct _CallsPreferencesDialog {
   AdwSwitchRow         *withheld;
 
   GPtrArray            *rows;
+  AdwPreferencesGroup  *call_waiting;
 };
 
 G_DEFINE_TYPE (CallsPreferencesDialog, calls_preferences_dialog, ADW_TYPE_PREFERENCES_DIALOG)
@@ -111,6 +113,82 @@ update_numbers (CallsPreferencesDialog *self)
 
 
 static void
+on_call_waiting_toggled (GtkWidget  *row,
+                         GParamSpec *pspec,
+                         gpointer    origin)
+{
+  /* until the network has answered */
+  gtk_widget_set_sensitive (row, FALSE);
+  calls_call_waiting_set_enabled (origin, adw_switch_row_get_active (ADW_SWITCH_ROW (row)));
+}
+
+
+static void
+on_call_waiting_answered (GtkWidget        *row,
+                          CallsCallWaiting *origin)
+{
+  CallsCallWaitingState state = calls_call_waiting_get_state (origin);
+  gboolean active = state == CALLS_CALL_WAITING_STATE_ON;
+  GtkWidget *self = gtk_widget_get_ancestor (row, CALLS_TYPE_PREFERENCES_DIALOG);
+
+  if (!self || state == CALLS_CALL_WAITING_STATE_UNKNOWN)
+    return;
+
+  /* asked for the other one */
+  if (gtk_widget_get_visible (row) && adw_switch_row_get_active (ADW_SWITCH_ROW (row)) != active)
+    adw_preferences_dialog_add_toast (ADW_PREFERENCES_DIALOG (self), adw_toast_new (_("Could not change call waiting")));
+
+  g_signal_handlers_block_by_func (row, on_call_waiting_toggled, origin);
+  adw_switch_row_set_active (ADW_SWITCH_ROW (row), active);
+  g_signal_handlers_unblock_by_func (row, on_call_waiting_toggled, origin);
+  gtk_widget_set_sensitive (row, TRUE);
+  gtk_widget_set_visible (row, TRUE);
+  gtk_widget_set_visible (GTK_WIDGET (CALLS_PREFERENCES_DIALOG (self)->call_waiting), TRUE);
+}
+
+
+/* The network has the setting: a row comes when it has said what it is */
+static void
+add_call_waiting (CallsPreferencesDialog *self)
+{
+  GListModel *origins = calls_manager_get_origins (calls_manager_get_default ());
+  guint n = g_list_model_get_n_items (origins);
+  guint n_lines = 0;
+
+  for (guint i = 0; i < n; i++) {
+    g_autoptr (CallsOrigin) origin = g_list_model_get_item (origins, i);
+
+    n_lines += CALLS_IS_CALL_WAITING (origin);
+  }
+
+  for (guint i = 0; i < n; i++) {
+    g_autoptr (CallsOrigin) origin = g_list_model_get_item (origins, i);
+    GtkWidget *row;
+
+    if (!CALLS_IS_CALL_WAITING (origin))
+      continue;
+
+    row = adw_switch_row_new ();
+    /* Translators: the service of a phone network that lets a second call in during a call */
+    adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), _("Call Waiting"));
+    if (n_lines > 1) {
+      g_autofree char *name = calls_origin_get_name (origin);
+      g_autofree char *escaped = g_markup_escape_text (name, -1);
+
+      adw_action_row_set_subtitle (ADW_ACTION_ROW (row), escaped);
+    }
+    gtk_widget_set_visible (row, FALSE);
+    g_object_set_data_full (G_OBJECT (row), "origin", g_object_ref (origin), g_object_unref);
+    g_signal_connect (row, "notify::active", G_CALLBACK (on_call_waiting_toggled), origin);
+    g_signal_connect_object (origin, "call-waiting-answered",
+                             G_CALLBACK (on_call_waiting_answered), row, G_CONNECT_SWAPPED);
+    adw_preferences_group_add (self->call_waiting, row);
+    calls_call_waiting_query (CALLS_CALL_WAITING (origin));
+  }
+}
+
+
+static void
 calls_preferences_dialog_finalize (GObject *object)
 {
   CallsPreferencesDialog *self = CALLS_PREFERENCES_DIALOG (object);
@@ -129,6 +207,7 @@ calls_preferences_dialog_class_init (CallsPreferencesDialogClass *klass)
   G_OBJECT_CLASS (klass)->finalize = calls_preferences_dialog_finalize;
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Calls/ui/preferences-dialog.ui");
+  gtk_widget_class_bind_template_child (widget_class, CallsPreferencesDialog, call_waiting);
   gtk_widget_class_bind_template_child (widget_class, CallsPreferencesDialog, numbers);
   gtk_widget_class_bind_template_child (widget_class, CallsPreferencesDialog, no_numbers);
   gtk_widget_class_bind_template_child (widget_class, CallsPreferencesDialog, withheld);
@@ -147,6 +226,7 @@ calls_preferences_dialog_init (CallsPreferencesDialog *self)
   g_signal_connect_object (settings, "blocked-numbers-changed",
                            G_CALLBACK (update_numbers), self, G_CONNECT_SWAPPED);
   update_numbers (self);
+  add_call_waiting (self);
 }
 
 

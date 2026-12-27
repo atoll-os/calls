@@ -70,6 +70,7 @@ calls_enum_headers = files(
   'calls-manager.h',
   'calls-ringer.h',
   'calls-ussd.h',
+  'calls-call-waiting.h',
 )
 calls_enum_sources = gnome.mkenums_simple(
   'enum-types',
@@ -139,6 +140,7 @@ calls_sources = files(
   'calls-settings.c',
   'calls-ui-call-data.c',
   'calls-ussd.c',
+  'calls-call-waiting.c',
   'calls-util.c',
 ) + calls_generated_sources
 

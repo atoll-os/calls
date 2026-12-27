@@ -242,6 +242,18 @@ calls_ui_call_data_get_can_hold (CuiCall *call_data)
 }
 
 
+static void
+calls_ui_call_data_hang_up_and_accept (CuiCall *call_data)
+{
+  CallsUiCallData *self = (CallsUiCallData *) call_data;
+
+  g_return_if_fail (CALLS_IS_UI_CALL_DATA (self));
+  g_return_if_fail (!!self->call);
+
+  calls_call_hang_up_and_answer (self->call);
+}
+
+
 /* Whether another call of the same line rings */
 static gboolean
 is_other_ringing (CallsUiCallData *self)
@@ -297,6 +309,7 @@ calls_ui_call_data_cui_call_interface_init (CuiCallInterface *iface)
   iface->send_dtmf = calls_ui_call_data_send_dtmf;
   iface->get_can_hold = calls_ui_call_data_get_can_hold;
   iface->set_hold = calls_ui_call_data_set_hold;
+  iface->hang_up_and_accept = calls_ui_call_data_hang_up_and_accept;
 }
 
 
@@ -905,4 +918,27 @@ calls_call_type_to_cui_call_type(CallsCallType type)
   default:
     return CUI_CALL_STATE_UNKNOWN;
   }
+}
+
+
+/**
+ * calls_ui_call_data_waits_for:
+ * @self: a #CallsUiCallData that rings
+ * @other: another #CallsUiCallData
+ *
+ * The network knows only the calls of its own line: a cellular call does not hold a VoIP call.
+ *
+ * Returns: %TRUE if answering @self has to do something with @other, %FALSE otherwise
+ */
+gboolean
+calls_ui_call_data_waits_for (CallsUiCallData *self,
+                              CallsUiCallData *other)
+{
+  g_return_val_if_fail (CALLS_IS_UI_CALL_DATA (self), FALSE);
+  g_return_val_if_fail (CALLS_IS_UI_CALL_DATA (other), FALSE);
+
+  return self != other && self->call && other->call &&
+         g_strcmp0 (self->origin_id, other->origin_id) == 0 &&
+         calls_call_get_state (self->call) == CALLS_CALL_STATE_INCOMING &&
+         calls_call_can_hang_up_and_answer (self->call);
 }

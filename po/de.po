@@ -820,6 +820,25 @@ msgstr "Auch Anrufe ohne angezeigte Nummer ablehnen"
 msgid "_Preferences"
 msgstr "_Einstellungen"
 
+#: src/ui/preferences-dialog.ui
+msgid ""
+"A second call comes in while you are on the phone. Without it the caller "
+"finds the line busy. Your provider keeps this setting, also for another "
+"phone."
+msgstr ""
+"Ein zweiter Anruf kommt durch, während Sie telefonieren. Sonst hört der "
+"Anrufer „besetzt“. Die Einstellung liegt beim Mobilfunkanbieter und gilt "
+"auch in einem anderen Telefon."
+
+#. Translators: the service of a phone network that lets a second call in during a call
+#: src/calls-preferences-dialog.c
+msgid "Call Waiting"
+msgstr "Anklopfen"
+
+#: src/calls-preferences-dialog.c
+msgid "Could not change call waiting"
+msgstr "Anklopfen ließ sich nicht ändern"
+
 #: src/calls-preferences-dialog.c
 #: src/calls-contact-details.c
 #: src/calls-call-details.c
