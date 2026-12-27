@@ -130,6 +130,18 @@ call_state_changed_cb (CallsCall        *call,
 
 
 static void
+hang_up_others_cb (CallsCall        *call,
+                   CallsDummyOrigin *self)
+{
+  g_autoptr (GList) calls = g_list_copy (self->calls);
+
+  for (GList *l = calls; l; l = l->next)
+    if (l->data != call && calls_call_get_state (l->data) == CALLS_CALL_STATE_ACTIVE)
+      calls_call_set_state (l->data, CALLS_CALL_STATE_DISCONNECTED);
+}
+
+
+static void
 add_call (CallsDummyOrigin *self, const gchar *number, gboolean inbound)
 {
   CallsDummyCall *dummy_call;
@@ -141,6 +153,9 @@ add_call (CallsDummyOrigin *self, const gchar *number, gboolean inbound)
   call = CALLS_CALL (dummy_call);
   g_signal_connect (call, "notify::state",
                     G_CALLBACK (call_state_changed_cb),
+                    self);
+  g_signal_connect (call, "hang-up-others",
+                    G_CALLBACK (hang_up_others_cb),
                     self);
   self->calls = g_list_append (self->calls, dummy_call);
 

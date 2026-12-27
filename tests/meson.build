@@ -247,6 +247,7 @@ foreach c : [
   'hang_up_error',
   'close',
   'swap',
+  'waiting',
   'back_to_call',
 ]
   test(

@@ -46,4 +46,7 @@ char         *calls_ui_call_data_dup_origin_name   (CallsUiCallData *self);
 
 CuiCallState  calls_call_state_to_cui_call_state   (CallsCallState state);
 CuiCallType   calls_call_type_to_cui_call_type     (CallsCallType type);
+gboolean         calls_ui_call_data_waits_for          (CallsUiCallData *self,
+                                                        CallsUiCallData *other);
+
 G_END_DECLS

@@ -315,6 +315,42 @@ calls_mm_call_answer (CallsCall *call)
 
 
 static void
+hang_up_and_accept_cb (MMModemVoice *voice,
+                       GAsyncResult *res,
+                       CallsMMCall  *self)
+{
+  g_autoptr (GError) error = NULL;
+
+  if (!mm_modem_voice_hangup_and_accept_finish (voice, res, &error)) {
+    g_warning ("Error hanging up and accepting MM call '%s': %s",
+               mm_call_get_path (self->mm_call),
+               error->message);
+    CALLS_EMIT_MESSAGE (self, _("Could not answer the call"), GTK_MESSAGE_ERROR);
+  }
+
+  g_object_unref (self);
+}
+
+
+static void
+calls_mm_call_hang_up_and_answer (CallsCall *call)
+{
+  CallsMMCall *self = CALLS_MM_CALL (call);
+
+  /* the other call may just have ended */
+  if (!self->waiting) {
+    accept_ringing (call);
+    return;
+  }
+
+  mm_modem_voice_hangup_and_accept (self->voice,
+                                    NULL,
+                                    (GAsyncReadyCallback) hang_up_and_accept_cb,
+                                    g_object_ref (self));
+}
+
+
+static void
 calls_mm_call_set_hold (CallsCall *call,
                         gboolean   hold)
 {
@@ -462,6 +498,7 @@ calls_mm_call_class_init (CallsMMCallClass *klass)
   call_class->hang_up = calls_mm_call_hang_up;
   call_class->send_dtmf_tone = calls_mm_call_send_dtmf_tone;
   call_class->set_hold = calls_mm_call_set_hold;
+  call_class->hang_up_and_answer = calls_mm_call_hang_up_and_answer;
 
   props[PROP_MM_CALL] = g_param_spec_object ("mm-call",
                                              "MM call",

@@ -86,6 +86,15 @@ calls_dummy_call_set_hold (CallsCall *call,
   calls_call_set_state (call, hold ? CALLS_CALL_STATE_HELD : CALLS_CALL_STATE_ACTIVE);
 }
 
+static void
+calls_dummy_call_hang_up_and_answer (CallsCall *call)
+{
+  g_return_if_fail (CALLS_IS_DUMMY_CALL (call));
+
+  g_signal_emit_by_name (call, "hang-up-others");
+  calls_call_set_state (call, CALLS_CALL_STATE_ACTIVE);
+}
+
 static gboolean
 outbound_timeout_cb (CallsDummyCall *self)
 {
@@ -151,6 +160,11 @@ calls_dummy_call_class_init (CallsDummyCallClass *klass)
   call_class->hang_up = calls_dummy_call_hang_up;
   call_class->send_dtmf_tone = calls_dummy_call_send_dtmf_tone;
   call_class->set_hold = calls_dummy_call_set_hold;
+  call_class->hang_up_and_answer = calls_dummy_call_hang_up_and_answer;
+
+  /* The other calls are the origin's */
+  g_signal_new ("hang-up-others", CALLS_TYPE_DUMMY_CALL, G_SIGNAL_RUN_LAST,
+                0, NULL, NULL, NULL, G_TYPE_NONE, 0);
 }
 
 static void

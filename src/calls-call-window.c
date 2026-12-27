@@ -171,6 +171,39 @@ find_next_display (CallsCallWindow *self)
 }
 
 
+/* A call that rings while another one is active: tell its display what can become of that one. The network
+ * holds only one, so with a second one on hold the active one has to end */
+static void
+update_waiting (CallsCallWindow *self)
+{
+  guint n = g_list_model_get_n_items (G_LIST_MODEL (self->displays));
+
+  for (guint i = 0; i < n; i++) {
+    g_autoptr (CuiCallDisplay) display = g_list_model_get_item (G_LIST_MODEL (self->displays), i);
+    CuiCall *call = cui_call_display_get_call (display);
+    gboolean waiting = FALSE;
+    gboolean can_hold = TRUE;
+
+    for (guint j = 0; call && j < n; j++) {
+      g_autoptr (CuiCallDisplay) other_display = g_list_model_get_item (G_LIST_MODEL (self->displays), j);
+      CuiCall *other = cui_call_display_get_call (other_display);
+
+      if (!other || !calls_ui_call_data_waits_for (CALLS_UI_CALL_DATA (call), CALLS_UI_CALL_DATA (other)))
+        continue;
+
+      if (cui_call_get_state (other) == CUI_CALL_STATE_ACTIVE) {
+        waiting = TRUE;
+        can_hold &= cui_call_get_can_hold (other);
+      } else if (cui_call_get_state (other) == CUI_CALL_STATE_HELD) {
+        can_hold = FALSE;
+      }
+    }
+
+    cui_call_display_set_waiting (display, waiting, can_hold);
+  }
+}
+
+
 static void
 update_visibility (CallsCallWindow *self)
 {
@@ -203,6 +236,8 @@ on_call_state_changed (CallsCallWindow *self,
 {
   CuiCallDisplay *visible = get_visible_display (self);
   CuiCallState state = cui_call_get_state (call);
+
+  update_waiting (self);
 
   if (!visible || cui_call_display_get_call (visible) == call) {
     /* the shown call is over: do not wait with the other one until its display is gone */
@@ -244,6 +279,7 @@ add_call_to_window (CallsCallWindow *self,
 
   set_focus (self, display);
   update_other_calls (self);
+  update_waiting (self);
   update_visibility (self);
 
   /* no button has the focus: a key that was meant for something else must not answer or hang up */
@@ -327,6 +363,7 @@ remove_call (CallsCallWindow *self,
 
   if (n_calls > 1)
     update_other_calls (self);
+  update_waiting (self);
   update_visibility (self);
 }
 

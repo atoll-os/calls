@@ -9,6 +9,8 @@
  * thumb, and covered by nothing.
  *
  * CALLS_TEST_SHOTS=DIR additionally writes a picture of every case to DIR.
+ * CALLS_TEST_INJECT=bench/inject of Priel's source additionally plays touches, in a headless mutter with
+ * one monitor of 360x780 and PipeWire.
  */
 
 #include "calls-config.h"
@@ -17,6 +19,7 @@
 #include "calls-main-window.h"
 #include "calls-call-record.h"
 #include "calls-manager.h"
+#include "calls-other-call-row.h"
 #include "calls-message-source.h"
 #include "calls-plugin-manager.h"
 #include "calls-ui-call-data.h"
@@ -613,6 +616,166 @@ test_back_to_call (void)
 
 /* Two calls: the one that is talked to is shown, and one click goes to the other */
 static void
+click_label (GtkWidget  *window,
+             const char *text)
+{
+  GtkWidget *label = find_label (window, text);
+
+  g_assert_nonnull (label);
+  g_assert_true (gtk_widget_get_mapped (label));
+  click (gtk_widget_get_ancestor (label, GTK_TYPE_BUTTON));
+}
+
+
+/* The buttons for a second call do what they say, to both calls */
+static void
+test_waiting (void)
+{
+  static const struct { const char *label; CallsCallState one, two; } buttons[] = {
+    { "Hold and answer", CALLS_CALL_STATE_HELD, CALLS_CALL_STATE_ACTIVE },
+    { "Hang up and answer", CALLS_CALL_STATE_DISCONNECTED, CALLS_CALL_STATE_ACTIVE },
+    { "Decline", CALLS_CALL_STATE_ACTIVE, CALLS_CALL_STATE_DISCONNECTED },
+  };
+  GtkWidget *window = new_window ();
+
+  for (guint i = 0; i < G_N_ELEMENTS (buttons); i++) {
+    g_autoptr (CallsCall) one = g_object_ref (add_call (FALSE, "Annika Brandt"));
+    g_autoptr (CallsCall) two = NULL;
+
+    calls_call_set_state (one, CALLS_CALL_STATE_ACTIVE);
+    two = g_object_ref (add_call (TRUE, "Jonas Petersen"));
+    spin (600);
+    click_label (window, buttons[i].label);
+    g_assert_cmpint (calls_call_get_state (one), ==, buttons[i].one);
+    g_assert_cmpint (calls_call_get_state (two), ==, buttons[i].two);
+    spin (300);
+
+    /* both are there: which one is on hold, and how to go back to it */
+    if (i == 0) {
+      GtkWidget *row = gtk_widget_get_ancestor (find_label (window, "Switch"), CALLS_TYPE_OTHER_CALL_ROW);
+
+      g_assert_nonnull (row);
+      g_assert_nonnull (find_label (row, "Annika Brandt"));
+      g_assert_nonnull (find_label (row, "Call held"));
+    }
+    end_calls ();
+  }
+
+  /* the first call ends while the second one rings: nothing to hold or to hang up any more */
+  calls_call_set_state (add_call (FALSE, "Annika Brandt"), CALLS_CALL_STATE_ACTIVE);
+  add_call (TRUE, "Jonas Petersen");
+  g_assert_nonnull (find_label (window, "Hang up and answer"));
+  calls_call_hang_up (get_call (0));
+  spin (100);
+  g_assert_null (find_label (window, "Hang up and answer"));
+  g_assert_nonnull (find_label (window, "Answer"));
+  end_calls ();
+
+  /* a third call: the network holds only one */
+  calls_call_set_state (add_call (FALSE, "Annika Brandt"), CALLS_CALL_STATE_HELD);
+  calls_call_set_state (add_call (FALSE, "Clemens Vogt"), CALLS_CALL_STATE_ACTIVE);
+  add_call (TRUE, "Jonas Petersen");
+  g_assert_null (find_label (window, "Hold and answer"));
+  g_assert_nonnull (find_label (window, "Hang up and answer"));
+  end_calls ();
+
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
+/* One finger from @x1 to @x2 in @ms, and then still for @rest */
+static void
+touch (double x1,
+       double x2,
+       double y,
+       guint  ms,
+       guint  rest)
+{
+  g_autofree char *path = g_build_filename (g_get_user_data_dir (), "trace", NULL);
+  g_autoptr (GString) trace = g_string_new (NULL);
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GSubprocess) injector = NULL;
+  char played[16];
+
+  for (guint t = 0; t <= ms; t += 8)
+    g_string_append_printf (trace, "%u %d %d\n", t, (int) (x1 + (x2 - x1) * t / MAX (ms, 1)), (int) y);
+  /* the last line only lifts the finger */
+  g_string_append_printf (trace, "%u %d %d\n", ms + 8 + rest, (int) x2, (int) y);
+  g_file_set_contents (path, trace->str, -1, &error);
+  g_assert_no_error (error);
+
+  /* --hold: a touchscreen that is gone while its events still wait ends GDK */
+  injector = g_subprocess_new (G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error,
+                               "python3", g_getenv ("CALLS_TEST_INJECT"), "--hold", path, NULL);
+  g_assert_no_error (error);
+  {
+    GInputStream *out = g_subprocess_get_stdout_pipe (injector);
+    GPollableInputStream *pollable = G_POLLABLE_INPUT_STREAM (out);
+
+    while (!g_pollable_input_stream_is_readable (pollable))
+      spin (10);
+    g_assert_cmpint (g_input_stream_read (out, played, sizeof played, NULL, NULL), >, 0);
+  }
+  spin (400);
+  g_output_stream_close (g_subprocess_get_stdin_pipe (injector), NULL, NULL);
+  while (g_subprocess_get_identifier (injector))
+    spin (10);
+  spin (100);
+}
+
+
+/* A finger that slides over the buttons for a second call answers nothing, and hangs nothing up */
+static void
+test_touch_waiting (void)
+{
+  static const struct { int from, to; guint ms, rest; } swipes[] = {
+    { 180, 205, 32, 0 }, { 180, 155, 32, 0 }, { 60, 300, 80, 0 }, { 60, 300, 400, 0 }, { 300, 60, 200, 300 },
+  };
+  static const char *const labels[] = { "Hang up and answer", "Decline", "Hold and answer" };
+  GtkWidget *window;
+  CallsCall *one, *two;
+
+  if (!g_getenv ("CALLS_TEST_INJECT")) {
+    g_test_skip ("CALLS_TEST_INJECT is not set");
+    return;
+  }
+
+  window = new_window ();
+  gtk_window_fullscreen (GTK_WINDOW (window));
+  one = add_call (FALSE, "Annika Brandt");
+  calls_call_set_state (one, CALLS_CALL_STATE_ACTIVE);
+  two = add_call (TRUE, "Jonas Petersen");
+  spin (900);
+  g_assert_cmpint (gtk_widget_get_width (window), ==, 360);
+  g_assert_cmpint (gtk_widget_get_height (window), ==, 780);
+
+  for (guint i = 0; i < G_N_ELEMENTS (labels); i++) {
+    GtkWidget *button = gtk_widget_get_ancestor (find_label (window, labels[i]), GTK_TYPE_BUTTON);
+    graphene_rect_t bounds;
+    double y;
+
+    g_assert_true (gtk_widget_compute_bounds (button, window, &bounds));
+    y = bounds.origin.y + bounds.size.height / 2;
+    for (guint j = 0; j < G_N_ELEMENTS (swipes); j++) {
+      touch (swipes[j].from, swipes[j].to, y, swipes[j].ms, swipes[j].rest);
+      g_test_message ("%s, %d to %d in %u ms: %d, %d", labels[i], swipes[j].from, swipes[j].to, swipes[j].ms,
+                      calls_call_get_state (one), calls_call_get_state (two));
+      g_assert_cmpint (calls_call_get_state (one), ==, CALLS_CALL_STATE_ACTIVE);
+      g_assert_cmpint (calls_call_get_state (two), ==, CALLS_CALL_STATE_INCOMING);
+    }
+    /* and all of that did arrive: a tap at the same place answers */
+    if (i == G_N_ELEMENTS (labels) - 1)
+      touch (180, 180, y, 56, 0);
+  }
+  g_assert_cmpint (calls_call_get_state (one), ==, CALLS_CALL_STATE_HELD);
+  g_assert_cmpint (calls_call_get_state (two), ==, CALLS_CALL_STATE_ACTIVE);
+
+  end_calls ();
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
+
+static void
 test_swap (void)
 {
   GtkWidget *window = new_window ();
@@ -623,7 +786,7 @@ test_swap (void)
   two = add_call (TRUE, "Jonas Petersen");
   spin (300);
   /* it rings: it can be answered, and the way back to the first call is there */
-  g_assert_nonnull (find_label (window, "Answer"));
+  g_assert_nonnull (find_label (window, "Hold and answer"));
   g_assert_nonnull (find_label (window, "Annika Brandt"));
 
   /* on hold now would answer the call that rings */
@@ -695,6 +858,8 @@ main (int   argc,
   g_test_add_func ("/Calls/CallWindow/close", test_close);
   g_test_add_func ("/Calls/CallWindow/locked", test_locked);
   g_test_add_func ("/Calls/CallWindow/swap", test_swap);
+  g_test_add_func ("/Calls/CallWindow/waiting", test_waiting);
+  g_test_add_func ("/Calls/CallWindow/touch", test_touch_waiting);
   g_test_add_func ("/Calls/CallWindow/back_to_call", test_back_to_call);
 
   ret = g_test_run ();

@@ -620,6 +620,35 @@ calls_call_set_hold (CallsCall *self,
   CALLS_CALL_GET_CLASS (self)->set_hold (self, hold);
 }
 
+/**
+ * calls_call_can_hang_up_and_answer:
+ * @self: a #CallsCall
+ *
+ * Returns: %TRUE if this call can take the place of an active one, %FALSE otherwise
+ */
+gboolean
+calls_call_can_hang_up_and_answer (CallsCall *self)
+{
+  g_return_val_if_fail (CALLS_IS_CALL (self), FALSE);
+
+  return CALLS_CALL_GET_CLASS (self)->hang_up_and_answer != NULL;
+}
+
+/**
+ * calls_call_hang_up_and_answer:
+ * @self: a #CallsCall
+ *
+ * Answer the call that waits, and hang up the active one. calls_call_answer() holds that one instead.
+ */
+void
+calls_call_hang_up_and_answer (CallsCall *self)
+{
+  g_return_if_fail (CALLS_IS_CALL (self));
+  g_return_if_fail (calls_call_can_hang_up_and_answer (self));
+
+  CALLS_CALL_GET_CLASS (self)->hang_up_and_answer (self);
+}
+
 gboolean
 calls_call_state_parse_nick (CallsCallState *state,
                              const char     *nick)

@@ -429,6 +429,18 @@ load_plugin (const char *name)
 }
 
 
+/* A phone that is not there */
+static void
+load_dummy (void)
+{
+  static gboolean loaded = FALSE;
+
+  if (!loaded)
+    load_plugin ("dummy");
+  loaded = TRUE;
+}
+
+
 static void
 look_at_history (void)
 {
@@ -767,13 +779,10 @@ look_at_call_window (void)
     CUI_AUDIO_OUTPUT_HEADSET, CUI_AUDIO_OUTPUT_EARPIECE, CUI_AUDIO_OUTPUT_SPEAKER,
   };
   CuiAudioHandlerDummy *audio = CUI_AUDIO_HANDLER_DUMMY (cui_get_default_audio_handler ());
-  static gboolean loaded = FALSE;
   GtkWidget *window, *button, *main_window;
   CallsCall *one, *two;
 
-  if (!loaded)
-    load_plugin ("dummy");
-  loaded = TRUE;
+  load_dummy ();
   cui_audio_handler_dummy_set_outputs (audio, phone, G_N_ELEMENTS (phone));
   window = GTK_WIDGET (calls_call_window_new (app));
   main_window = new_window (NULL, "recent");
@@ -812,6 +821,7 @@ look_at_call_window (void)
   two = add_call (TRUE, names[1]);
   settle (window, 150);
   check_window (window, "second-incoming");
+  check_info (window);
   calls_call_set_state (one, CALLS_CALL_STATE_HELD);
   calls_call_set_state (two, CALLS_CALL_STATE_ACTIVE);
   check_window (window, "second-active");
