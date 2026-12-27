@@ -267,6 +267,44 @@ save_picture (GtkWidget *window)
 }
 
 
+/* On its side all the keys of the dial pad are there without scrolling, and large enough for a finger */
+static guint
+check_keys (GtkWidget *widget,
+            GtkWidget *scrolled)
+{
+  graphene_rect_t bounds;
+  guint n = 0;
+
+  if (GTK_IS_BUTTON (widget)) {
+    g_assert_true (gtk_widget_compute_bounds (widget, scrolled, &bounds));
+    if (bounds.origin.y < 0 || bounds.origin.y + bounds.size.height > gtk_widget_get_height (scrolled))
+      complain ("a key is from %g to %g in a height of %d", bounds.origin.y,
+                bounds.origin.y + bounds.size.height, gtk_widget_get_height (scrolled));
+    if (bounds.size.height < 44 || bounds.size.width < 44)
+      complain ("a key is only %gx%g", bounds.size.width, bounds.size.height);
+    return 1;
+  }
+
+  for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child))
+    n += check_keys (child, scrolled);
+
+  return n;
+}
+
+
+/* Who is called and for how long is there without scrolling */
+static void
+check_info (GtkWidget *window)
+{
+  GtkWidget *scrolled = find (find (window, CUI_TYPE_CALL_DISPLAY), GTK_TYPE_SCROLLED_WINDOW);
+  GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (scrolled));
+
+  if (gtk_adjustment_get_upper (adjustment) > gtk_adjustment_get_page_size (adjustment))
+    complain ("name and time are %g px high, and %g are there", gtk_adjustment_get_upper (adjustment),
+              gtk_adjustment_get_page_size (adjustment));
+}
+
+
 /* Looks at @window now, as @name */
 static void
 check_window (GtkWidget  *window,
@@ -277,6 +315,12 @@ check_window (GtkWidget  *window,
   if (gtk_widget_get_width (window) != text_width || gtk_widget_get_height (window) != text_height)
     complain ("the window is %dx%d", gtk_widget_get_width (window), gtk_widget_get_height (window));
   check (window, window, NULL);
+  if (text_width > text_height) {
+    GtkWidget *keypad = find (window, CUI_TYPE_KEYPAD);
+
+    if (keypad)
+      g_assert_cmpuint (check_keys (keypad, gtk_widget_get_ancestor (keypad, GTK_TYPE_SCROLLED_WINDOW)), ==, 12);
+  }
   save_picture (window);
 }
 
@@ -740,7 +784,10 @@ look_at_call_window (void)
   check_window (window, "calling");
   calls_call_set_state (one, CALLS_CALL_STATE_ACTIVE);
   check_window (window, "active");
+  check_info (window);
   check_window (main_window, "back-to-call");
+  adw_view_stack_set_visible_child_name (ADW_VIEW_STACK (find (main_window, ADW_TYPE_VIEW_STACK)), "dial-pad");
+  check_window (main_window, "dial-pad-in-call");
 
   button = gtk_widget_get_ancestor (find_text (window, dgettext ("call-ui", "Dial Pad")), GTK_TYPE_TOGGLE_BUTTON);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), TRUE);
@@ -759,6 +806,7 @@ look_at_call_window (void)
   g_setenv ("CALLS_DUMMY_HANG_UP", "error", TRUE);
   cui_call_hang_up (g_list_nth_data (ui_calls, 0));
   check_window (window, "hang-up-failed");
+  check_info (window);
   g_unsetenv ("CALLS_DUMMY_HANG_UP");
 
   two = add_call (TRUE, names[1]);
@@ -767,6 +815,10 @@ look_at_call_window (void)
   calls_call_set_state (one, CALLS_CALL_STATE_HELD);
   calls_call_set_state (two, CALLS_CALL_STATE_ACTIVE);
   check_window (window, "second-active");
+  check_info (window);
+  button = gtk_widget_get_ancestor (find_text (window, dgettext ("call-ui", "Dial Pad")), GTK_TYPE_TOGGLE_BUTTON);
+  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), TRUE);
+  check_window (window, "second-keypad");
   end_calls ();
 
   add_call (TRUE, names[1]);
@@ -783,7 +835,9 @@ look_at_call_window (void)
 static void
 test_look (gconstpointer data)
 {
-  static const struct { int width, height; } sizes[] = { { 360, 780 }, { 780, 360 } };
+  static const struct { int width, height; } sizes[] = {
+    { 360, 780 }, { 780, 360 }, { 780, 328 }, /* with the bar of the shell */
+  };
   static const double scales[] = { 1.0, 1.5 };
   void (*look_at) (void) = data;
 

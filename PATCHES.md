@@ -75,6 +75,8 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | po: German words that fit a phone with large text | Atoll | "Tastenfeld" for the tab; "Ziffernblock" was cut |
 | tests: Name the authors as elsewhere | Atoll | |
 | tests: Look at the whole app with large text | Atoll | |
+| tests: Close a popover while it opens | Atoll | belongs to "tests: Do not depend on focus, grabs and load" |
+| new-call-box: Show all keys on a phone's side | Atoll | needs libcall-ui's wide dial pad |
 
 ## libcall-ui
 
@@ -93,7 +95,9 @@ button that hangs up. `CALLS_TEST_SHOTS=DIR build/tests/call-window` writes pict
 
 `tests/test-history.c` has the history, the dial pad and the deletion from the database. None of it is
 tested on a phone yet. The pages are not swiped (no `PrielViewPager`): the rows of the history take that
-gesture, and the tabs are at the bottom already. In landscape the dial pad has to be scrolled, as before.
+gesture, and the tabs are at the bottom already. On its side the number and
+the suggestions are beside the keys, in the call the button to hang up is (`tests/test-large-text.c` checks that no
+key has to be scrolled to, down to 780x328 with text at 150 %, with a banner or a second call above).
 
 `tests/test-words.c` has the word on the close button of a dialog; it needs the locale `de_DE.UTF-8` or `en_US.UTF-8`.
 `tests/test-contacts-page.c` has the contacts, in the whole main window with invented people (`tests/mock-individual.c`
