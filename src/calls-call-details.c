@@ -6,6 +6,7 @@
 
 #include "calls-config.h"
 
+#include "calls-avatar.h"
 #include "calls-best-match.h"
 #include "calls-blocklist.h"
 #include "calls-call-details.h"
@@ -195,6 +196,13 @@ calls_call_details_init (CallsCallDetails *self)
 }
 
 
+static void
+update_avatar (CallsCallDetails *self)
+{
+  calls_avatar_set_icon (self->avatar, calls_best_match_get_avatar_icon (self->contact));
+}
+
+
 AdwDialog *
 calls_call_details_new (CallsCallGroup *group)
 {
@@ -214,7 +222,8 @@ calls_call_details_new (CallsCallGroup *group)
     g_object_bind_property_full (self->contact, "primary-info", self->name, "label", G_BINDING_SYNC_CREATE,
                                  calls_number_isolate_binding, NULL, NULL, NULL);
     g_object_bind_property (self->contact, "primary-info", self->avatar, "text", G_BINDING_SYNC_CREATE);
-    g_object_bind_property (self->contact, "avatar", self->avatar, "custom-image", G_BINDING_SYNC_CREATE);
+    g_signal_connect_object (self->contact, "notify::avatar", G_CALLBACK (update_avatar), self, G_CONNECT_SWAPPED);
+    update_avatar (self);
     g_object_bind_property (self->contact, "has-individual", self->avatar, "show-initials", G_BINDING_SYNC_CREATE);
     /* without a contact the number is the name */
     g_object_bind_property (self->contact, "has-individual", self->number, "visible", G_BINDING_SYNC_CREATE);

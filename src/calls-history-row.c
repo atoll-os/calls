@@ -6,6 +6,7 @@
 
 #include "calls-config.h"
 
+#include "calls-avatar.h"
 #include "calls-best-match.h"
 #include "calls-contacts-provider.h"
 #include "calls-history-row.h"
@@ -47,6 +48,7 @@ struct _CallsHistoryRow {
   CallsCallGroup     *group;
   CallsBestMatch     *contact;
   GBindingGroup      *contact_bindings;
+  GSignalGroup       *contact_signals;
 
 #ifdef HAVE_PRIEL
   GtkWidget          *context_bin;
@@ -290,12 +292,20 @@ add_touch (CallsHistoryRow *self)
 
 
 static void
+update_avatar (CallsHistoryRow *self)
+{
+  calls_avatar_set_icon (self->avatar, self->contact ? calls_best_match_get_avatar_icon (self->contact) : NULL);
+}
+
+
+static void
 calls_history_row_dispose (GObject *object)
 {
   CallsHistoryRow *self = CALLS_HISTORY_ROW (object);
 
   g_clear_pointer (&self->popover, gtk_widget_unparent);
   g_clear_object (&self->contact_bindings);
+  g_clear_object (&self->contact_signals);
   g_clear_object (&self->contact);
   g_clear_object (&self->group);
   g_clear_object (&self->actions);
@@ -344,7 +354,8 @@ calls_history_row_init (CallsHistoryRow *self)
                              calls_number_isolate_binding, NULL, NULL, NULL);
   g_binding_group_bind (self->contact_bindings, "primary-info", self->avatar, "text", G_BINDING_SYNC_CREATE);
   g_binding_group_bind (self->contact_bindings, "has-individual", self->avatar, "show-initials", G_BINDING_SYNC_CREATE);
-  g_binding_group_bind (self->contact_bindings, "avatar", self->avatar, "custom-image", G_BINDING_SYNC_CREATE);
+  self->contact_signals = g_signal_group_new (CALLS_TYPE_BEST_MATCH);
+  g_signal_group_connect_swapped (self->contact_signals, "notify::avatar", G_CALLBACK (update_avatar), self);
 
   add_touch (self);
   calls_widget_only_tap (GTK_WIDGET (self->button));
@@ -396,8 +407,10 @@ calls_history_row_set_group (CallsHistoryRow *self,
     close_menu (self);
   g_clear_object (&self->contact);
   g_binding_group_set_source (self->contact_bindings, NULL);
+  g_signal_group_set_target (self->contact_signals, NULL);
 
   if (!group) {
+    update_avatar (self);
 #ifdef HAVE_PRIEL
     update_swipe_actions (self);
 #endif
@@ -411,6 +424,9 @@ calls_history_row_set_group (CallsHistoryRow *self,
     g_binding_group_set_source (self->contact_bindings, self->contact);
   else
     gtk_label_set_label (self->name, calls_best_match_get_primary_info (NULL));
+
+  g_signal_group_set_target (self->contact_signals, self->contact);
+  update_avatar (self);
 
   n = calls_call_group_get_n_records (group);
   count = g_strdup_printf ("(%u)", n);

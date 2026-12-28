@@ -169,8 +169,8 @@ get_property (GObject    *object,
     break;
 
   case PROP_AVATAR:
-    g_value_set_object (value,
-                        calls_best_match_get_avatar (self));
+    g_value_take_object (value,
+                         calls_best_match_get_avatar (self));
     break;
 
   case PROP_PRIMARY_INFO:
@@ -389,10 +389,30 @@ calls_best_match_get_name (CallsBestMatch *self)
 }
 
 /**
+ * calls_best_match_get_avatar_icon:
+ * @self: A #CallsBestMatch
+ *
+ * Returns: (transfer none) (nullable): The picture of a matched contact, for calls_avatar_set_icon (),
+ * or %NULL when there's no match.
+ */
+GLoadableIcon *
+calls_best_match_get_avatar_icon (CallsBestMatch *self)
+{
+  g_return_val_if_fail (CALLS_IS_BEST_MATCH (self), NULL);
+
+  if (!self->matched_individual)
+    return NULL;
+
+  return folks_avatar_details_get_avatar (FOLKS_AVATAR_DETAILS (self->matched_individual));
+}
+
+/**
  * calls_best_match_get_avatar:
  * @self: A #CallsBestMatch
  *
- * Returns: (nullable): The avatar of a matched contact or %NULL when there's no match.
+ * Reads the picture in its full size, and waits for it. Too slow for a list.
+ *
+ * Returns: (transfer full) (nullable): The avatar of a matched contact or %NULL when there's no match.
  */
 GdkTexture *
 calls_best_match_get_avatar (CallsBestMatch *self)
@@ -403,14 +423,9 @@ calls_best_match_get_avatar (CallsBestMatch *self)
 
   g_return_val_if_fail (CALLS_IS_BEST_MATCH (self), NULL);
 
-  if (!self->matched_individual)
+  loadable_icon = calls_best_match_get_avatar_icon (self);
+  if (!G_IS_FILE_ICON (loadable_icon))
     return NULL;
-
-  loadable_icon = folks_avatar_details_get_avatar (FOLKS_AVATAR_DETAILS (self->matched_individual));
-
-  if (!G_IS_FILE_ICON (loadable_icon)) {
-    return NULL;
-  }
 
   output = gdk_texture_new_from_file (g_file_icon_get_file (G_FILE_ICON (loadable_icon)), &error);
 

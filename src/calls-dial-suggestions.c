@@ -6,6 +6,7 @@
 
 #include "calls-config.h"
 
+#include "calls-avatar.h"
 #include "calls-best-match.h"
 #include "calls-contacts-provider.h"
 #include "calls-contact.h"
@@ -95,14 +96,10 @@ new_row (Suggestion *suggestion)
   GtkWidget *row = adw_action_row_new ();
   GtkWidget *avatar = adw_avatar_new (32, name, TRUE);
   GtkWidget *icon = gtk_image_new_from_icon_name ("call-start-symbolic");
-  CallsContactsProvider *provider = calls_manager_get_contacts_provider (calls_manager_get_default ());
   g_autofree char *isolated = calls_number_isolate (suggestion->number);
-  CallsBestMatch *contact = calls_contacts_provider_lookup_id (provider, suggestion->number);
 
-  if (contact) {
-    g_object_set_data_full (G_OBJECT (row), "contact", contact, g_object_unref);
-    g_object_bind_property (contact, "avatar", avatar, "custom-image", G_BINDING_SYNC_CREATE);
-  }
+  calls_avatar_set_icon (ADW_AVATAR (avatar),
+                         folks_avatar_details_get_avatar (FOLKS_AVATAR_DETAILS (suggestion->individual)));
 
   adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (row), FALSE);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), name);

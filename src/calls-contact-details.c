@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "calls-avatar.h"
 #include "calls-blocklist.h"
 #include "calls-contact.h"
 #include "calls-contact-details.h"
@@ -227,14 +228,12 @@ AdwDialog *
 calls_contact_details_new (FolksIndividual *individual)
 {
   CallsContactDetails *self;
-  g_autoptr (GdkPaintable) picture = NULL;
 
   g_return_val_if_fail (FOLKS_IS_INDIVIDUAL (individual), NULL);
 
   self = g_object_new (CALLS_TYPE_CONTACT_DETAILS, NULL);
   self->individual = g_object_ref (individual);
-  picture = calls_contacts_row_get_avatar (individual);
-  adw_avatar_set_custom_image (self->avatar, picture);
+  calls_avatar_set_icon (self->avatar, folks_avatar_details_get_avatar (FOLKS_AVATAR_DETAILS (individual)));
 
   g_object_bind_property_full (individual, "display-name", self->name, "label", G_BINDING_SYNC_CREATE,
                                calls_number_isolate_binding, NULL, NULL, NULL);
