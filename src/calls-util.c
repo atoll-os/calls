@@ -274,13 +274,36 @@ calls_widget_only_tap (GtkWidget *widget)
 }
 
 
-/* Whether there is an app for messages */
+static void
+on_apps_changed (GAppInfoMonitor *monitor,
+                 gboolean        *is_known)
+{
+  *is_known = FALSE;
+}
+
+
+/* Whether there is an app for messages. Every row of the history asks, and to find out reads files: so the
+ * answer is kept until an app comes or goes */
 gboolean
 calls_can_write_message (void)
 {
-  g_autoptr (GAppInfo) app = g_app_info_get_default_for_uri_scheme ("sms");
+  static GAppInfoMonitor *monitor = NULL;
+  static gboolean is_known = FALSE;
+  static gboolean can_write = FALSE;
 
-  return !!app;
+  if (!monitor) {
+    monitor = g_app_info_monitor_get ();
+    g_signal_connect (monitor, "changed", G_CALLBACK (on_apps_changed), &is_known);
+  }
+
+  if (!is_known) {
+    g_autoptr (GAppInfo) app = g_app_info_get_default_for_uri_scheme ("sms");
+
+    can_write = !!app;
+    is_known = TRUE;
+  }
+
+  return can_write;
 }
 
 

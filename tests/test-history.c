@@ -14,6 +14,7 @@
 #include "calls-new-call-box.h"
 #include "calls-plugin-manager.h"
 #include "calls-record-store.h"
+#include "calls-util.h"
 
 #include <adwaita.h>
 #include <call-ui.h>
@@ -24,6 +25,9 @@
 #endif
 
 static GtkApplication *app;
+#ifdef HAVE_PRIEL
+static gboolean had_sms_app;    /* from the system */
+#endif
 
 
 static gboolean
@@ -523,6 +527,16 @@ count_calls (GListStore *store,
 }
 
 
+/* Calls keeps the answer until GLib has noticed that the apps have changed */
+static void
+wait_for_sms_app (gboolean wanted)
+{
+  for (int i = 0; i < 200 && calls_can_write_message () != wanted; i++)
+    spin (50);
+  g_assert_true (calls_can_write_message () == wanted);
+}
+
+
 /* An app for sms: links, which writes down what it was opened with. The user's directories are those of
  * this test, see main () */
 static GAppInfo *
@@ -540,6 +554,7 @@ add_sms_app (const char *log)
   g_assert_no_error (error);
   g_app_info_set_as_default_for_type (info, "x-scheme-handler/sms", &error);
   g_assert_no_error (error);
+  wait_for_sms_app (TRUE);
 
   return info;
 }
@@ -550,6 +565,7 @@ remove_sms_app (GAppInfo *info)
 {
   g_app_info_reset_type_associations ("x-scheme-handler/sms");
   g_assert_true (g_app_info_delete (info));
+  wait_for_sms_app (had_sms_app);
 }
 
 
@@ -844,6 +860,10 @@ main (int   argc,
   g_application_set_default (G_APPLICATION (app));
   cui_init (FALSE);
   g_object_set (gtk_settings_get_default (), "gtk-enable-animations", FALSE, NULL);
+
+#ifdef HAVE_PRIEL
+  had_sms_app = calls_can_write_message ();
+#endif
 
   g_test_add_func ("/Calls/History/groups", test_groups);
   g_test_add_func ("/Calls/History/new_call", test_new_call);
