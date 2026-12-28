@@ -31,6 +31,7 @@
 #include "calls-best-match.h"
 #include "calls-settings.h"
 #include "calls-util.h"
+#include "calls-vala.h"
 
 #include <gee-0.8/gee.h>
 #include <folks/folks.h>
@@ -64,6 +65,8 @@ struct _CallsContactsProvider {
   CallsSettings             *settings;
 
   GHashTable                *best_matches;
+  CallsNumberIndex          *numbers;
+  guint                      match_id;
   GHashTable                *announced;      /* the individuals that "added" was emitted for */
 
   guint                      bus_watch_id;
@@ -106,12 +109,76 @@ folks_individual_has_phone_numbers (FolksIndividual *individual)
 }
 
 
+static void
+match_individual (CallsContactsProvider *self,
+                  CallsBestMatch        *best_match)
+{
+  const char *number = calls_best_match_get_phone_number (best_match);
+
+  /* A SIP address is no phone number */
+  if (number && !g_str_has_prefix (number, "sip"))
+    calls_best_match_set_individual (best_match, calls_number_index_look_up (self->numbers, number));
+}
+
+
+static gboolean
+on_match_again (gpointer user_data)
+{
+  CallsContactsProvider *self = user_data;
+  g_autoptr (GPtrArray) best_matches = g_hash_table_get_values_as_ptr_array (self->best_matches);
+
+  self->match_id = 0;
+  /* whoever hears of it may look up another number */
+  g_ptr_array_set_free_func (best_matches, g_object_unref);
+  g_ptr_array_foreach (best_matches, (GFunc) g_object_ref, NULL);
+  for (guint i = 0; i < best_matches->len; i++)
+    match_individual (self, g_ptr_array_index (best_matches, i));
+
+  return G_SOURCE_REMOVE;
+}
+
+
+/* The contacts come one by one, each when idle: once for all of them */
+static void
+match_again (CallsContactsProvider *self)
+{
+  if (!self->match_id)
+    self->match_id = g_idle_add_full (G_PRIORITY_LOW, on_match_again, self, NULL);
+}
+
+
+/* What a number without a country code means */
+static void
+update_country_code (CallsContactsProvider *self)
+{
+  g_autofree char *country_code = calls_settings_get_country_code (self->settings);
+  GHashTableIter iter;
+  gpointer individual;
+
+  if (self->numbers && g_strcmp0 (calls_number_index_get_country_code (self->numbers), country_code) == 0)
+    return;
+
+  g_clear_object (&self->numbers);
+  self->numbers = calls_number_index_new (country_code);
+  g_hash_table_iter_init (&iter, self->announced);
+  while (g_hash_table_iter_next (&iter, &individual, NULL))
+    calls_number_index_add (self->numbers, individual);
+  match_again (self);
+}
+
+
 /* A contact is only announced while it has a number */
 static void
 announce (CallsContactsProvider *self,
           FolksIndividual       *individual,
           gboolean               has_number)
 {
+  if (has_number)
+    calls_number_index_add (self->numbers, individual);
+  else
+    calls_number_index_remove (self->numbers, individual);
+  match_again (self);
+
   if (has_number && g_hash_table_add (self->announced, g_object_ref (individual))) {
     g_signal_emit (self, signals[SIGNAL_ADDED], 0, individual);
   } else if (!has_number && g_hash_table_contains (self->announced, individual)) {
@@ -308,10 +375,12 @@ calls_contacts_provider_finalize (GObject *object)
     g_signal_handlers_disconnect_by_data (self->contacts_action_group, self);
 
   g_clear_handle_id (&self->bus_watch_id, g_bus_unwatch_name);
+  g_clear_handle_id (&self->match_id, g_source_remove);
   g_clear_object (&self->contacts_action_group);
   g_clear_object (&self->folks_aggregator);
   g_clear_pointer (&self->best_matches, g_hash_table_unref);
   g_clear_pointer (&self->announced, g_hash_table_unref);
+  g_clear_object (&self->numbers);
 
   G_OBJECT_CLASS (calls_contacts_provider_parent_class)->finalize (object);
 }
@@ -395,6 +464,13 @@ calls_contacts_provider_init (CallsContactsProvider *self)
 
   self->settings = calls_settings_get_default ();
   self->announced = g_hash_table_new_full (NULL, NULL, g_object_unref, NULL);
+  self->best_matches = g_hash_table_new_full (g_str_hash,
+                                              g_str_equal,
+                                              g_free,
+                                              g_object_unref);
+  g_signal_connect_object (self->settings, "notify::country-code",
+                           G_CALLBACK (update_country_code), self, G_CONNECT_SWAPPED);
+  update_country_code (self);
   self->folks_aggregator = folks_individual_aggregator_dup ();
 
   individuals = calls_contacts_provider_get_individuals (self);
@@ -410,11 +486,6 @@ calls_contacts_provider_init (CallsContactsProvider *self)
                                                   self);
 
   folks_individual_aggregator_prepare (self->folks_aggregator, folks_prepare_cb, self);
-
-  self->best_matches = g_hash_table_new_full (g_str_hash,
-                                              g_str_equal,
-                                              g_free,
-                                              g_object_unref);
 
   self->bus_watch_id = g_bus_watch_name (G_BUS_TYPE_SESSION,
                                          DBUS_BUS_NAME,
@@ -473,10 +544,7 @@ calls_contacts_provider_lookup_id (CallsContactsProvider *self,
     return g_object_ref (best_match);
 
   best_match = calls_best_match_new (id);
-
-  g_object_bind_property (self->settings, "country-code",
-                          best_match, "country-code",
-                          G_BINDING_SYNC_CREATE);
+  match_individual (self, best_match);
 
   g_hash_table_insert (self->best_matches, g_strdup (id ?: ""), best_match);
 

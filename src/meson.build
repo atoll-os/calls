@@ -54,7 +54,7 @@ config_data.set('HAVE_PRIEL', priel_dep.found())
 
 calls_vala_deps = [dependency('libebook-contacts-1.2'), dependency('folks')]
 
-calls_vala_sources = files('calls-phone-number-query.vala')
+calls_vala_sources = files('calls-number-index.vala')
 
 calls_vala = static_library(
   'calls-vala',

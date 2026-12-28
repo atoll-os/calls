@@ -25,7 +25,6 @@
 #include "calls-best-match.h"
 #include "calls-contacts-provider.h"
 #include "calls-manager.h"
-#include "calls-vala.h"
 #include "calls-util.h"
 
 #include <glib/gi18n.h>
@@ -34,12 +33,9 @@
 struct _CallsBestMatch {
   GObject          parent_instance;
 
-  FolksSearchView *view;
   FolksIndividual *matched_individual;
   char            *phone_number;
-  char            *country_code;
   char            *name_sip;
-  gboolean         had_country_code_last_time;
 };
 
 G_DEFINE_TYPE (CallsBestMatch, calls_best_match, G_TYPE_OBJECT);
@@ -51,26 +47,11 @@ enum {
   PROP_NAME,
   PROP_AVATAR,
   PROP_HAS_INDIVIDUAL,
-  PROP_COUNTRY_CODE,
   PROP_PRIMARY_INFO,
   PROP_SECONDARY_INFO,
   PROP_LAST_PROP,
 };
 static GParamSpec *props[PROP_LAST_PROP];
-
-static void
-search_view_prepare_cb (FolksSearchView *view,
-                        GAsyncResult    *res,
-                        gpointer        *user_data)
-{
-  g_autoptr (GError) error = NULL;
-
-  folks_search_view_prepare_finish (view, res, &error);
-
-  if (error)
-    g_warning ("Failed to prepare Folks search view: %s", error->message);
-}
-
 
 static void
 notify_display_info (CallsBestMatch *self)
@@ -101,17 +82,18 @@ notify_avatar (CallsBestMatch *self)
 }
 
 
-static void
-update_best_match (CallsBestMatch *self)
+/**
+ * calls_best_match_set_individual:
+ * @self: A #CallsBestMatch
+ * @matched_individual: (nullable): Whose number it is
+ */
+void
+calls_best_match_set_individual (CallsBestMatch  *self,
+                                 FolksIndividual *matched_individual)
 {
-  GeeSortedSet *individuals = folks_search_view_get_individuals (self->view);
-  FolksIndividual *matched_individual = NULL;
   gboolean notify_has_individual = FALSE;
 
-  g_return_if_fail (GEE_IS_COLLECTION (individuals));
-
-  if (!gee_collection_get_is_empty (GEE_COLLECTION (individuals)))
-    matched_individual = gee_sorted_set_first (individuals);
+  g_return_if_fail (CALLS_IS_BEST_MATCH (self));
 
   if (matched_individual == self->matched_individual)
     return;
@@ -155,16 +137,6 @@ set_property (GObject      *object,
     calls_best_match_set_phone_number (self, g_value_get_string (value));
     break;
 
-  case PROP_COUNTRY_CODE:
-    g_free (self->country_code);
-    self->country_code = g_value_dup_string (value);
-
-    if (self->phone_number) {
-      g_autofree char *number = g_strdup (self->phone_number);
-      calls_best_match_set_phone_number (self, number);
-    }
-    break;
-
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
     break;
@@ -189,10 +161,6 @@ get_property (GObject    *object,
   case PROP_PHONE_NUMBER:
     g_value_set_string (value,
                         calls_best_match_get_phone_number (self));
-    break;
-
-  case PROP_COUNTRY_CODE:
-    g_value_set_string (value, self->country_code);
     break;
 
   case PROP_NAME:
@@ -227,9 +195,7 @@ dispose (GObject *object)
 {
   CallsBestMatch *self = CALLS_BEST_MATCH (object);
 
-  g_clear_object (&self->view);
   g_clear_pointer (&self->phone_number, g_free);
-  g_clear_pointer (&self->country_code, g_free);
   g_clear_pointer (&self->name_sip, g_free);
 
   if (self->matched_individual) {
@@ -263,13 +229,6 @@ calls_best_match_class_init (CallsBestMatchClass *klass)
                          "The phone number of the best match",
                          NULL,
                          G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY);
-
-  props[PROP_COUNTRY_CODE] =
-    g_param_spec_string ("country-code",
-                         "Country code",
-                         "The country code used for matching",
-                         NULL,
-                         G_PARAM_READWRITE | G_PARAM_CONSTRUCT);
 
   props[PROP_NAME] =
     g_param_spec_string ("name",
@@ -377,14 +336,12 @@ calls_best_match_get_phone_number (CallsBestMatch *self)
  * @self: A #CallsBestMatch
  * @phone_number: (nullable): The phone number
  *
- * Set the @phone_number to use for matching.
+ * Set the number, for which calls_best_match_set_individual () gets the contact.
  */
 void
 calls_best_match_set_phone_number (CallsBestMatch *self,
                                    const char     *phone_number)
 {
-  g_autoptr (CallsPhoneNumberQuery) query = NULL;
-
   g_return_if_fail (CALLS_IS_BEST_MATCH (self));
 
   g_clear_pointer (&self->phone_number, g_free);
@@ -392,10 +349,6 @@ calls_best_match_set_phone_number (CallsBestMatch *self,
   // Consider empty string phone numbers as NULL
   if (!STR_IS_NULL_OR_EMPTY (phone_number))
     self->phone_number = g_strdup (phone_number);
-
-  if (self->view)
-    g_signal_handlers_disconnect_by_data (self->view, self);
-  g_clear_object (&self->view);
 
   if (self->phone_number) {
     /* This is a SIP address, don' try parsing it as a phone number */
@@ -408,17 +361,6 @@ calls_best_match_set_phone_number (CallsBestMatch *self,
       notify_display_info (self);
       return;
     }
-    query = calls_phone_number_query_new (phone_number, self->country_code);
-    self->view = folks_search_view_new (folks_individual_aggregator_dup (), FOLKS_QUERY (query));
-
-    g_signal_connect_swapped (self->view,
-                              "individuals-changed-detailed",
-                              G_CALLBACK (update_best_match),
-                              self);
-
-    folks_search_view_prepare (FOLKS_SEARCH_VIEW (self->view),
-                               (GAsyncReadyCallback) search_view_prepare_cb,
-                               NULL);
   }
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PHONE_NUMBER]);
