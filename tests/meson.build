@@ -172,6 +172,41 @@ foreach t, link_args : wrapped
   )
 endforeach
 
+# What a row costs that scrolls by, and whose picture it shows
+scroll_exe = executable(
+  'scroll',
+  ['test-scroll.c', 'mock-individual.c', 'mock-call.c', calls_resources],
+  c_args: test_cflags,
+  link_args: test_link_args + mock_individual_link_args,
+  pie: true,
+  # Its functions stand in for those of the libraries, to count them
+  export_dynamic: true,
+  link_with: [calls_vala, libcalls],
+  dependencies: [calls_deps, meson.get_compiler('c').find_library('dl', required: false)],
+  include_directories: [calls_includes, test_includes],
+)
+
+# One process per part, so they run side by side. How sharp a picture is depends on the screen
+foreach part, scale : {
+  'cost': '1',
+  'whose_picture': '1',
+  'menu': '1',
+  'avatar': '1',
+  'avatar-2x': '2',
+  'call_screen': '1',
+  'numbers': '1',
+  'names_follow': '1',
+}
+  test(
+    'scroll-' + part,
+    scroll_exe,
+    args: ['-p', '/Calls/Scroll/' + part.split('-')[0]],
+    env: test_env + ['GDK_SCALE=' + scale],
+    depends: [calls_plugins, plugins_test_depends],
+    timeout: 120,
+  )
+endforeach
+
 # In German, a process for every part of the app
 large_text_exe = executable(
   'large-text',

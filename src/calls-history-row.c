@@ -6,6 +6,7 @@
 
 #include "calls-config.h"
 
+#include "calls-avatar.h"
 #include "calls-best-match.h"
 #include "calls-contacts-provider.h"
 #include "calls-history-row.h"
@@ -39,7 +40,6 @@ struct _CallsHistoryRow {
   GtkImage           *type;
   GtkLabel           *details;
   GtkButton          *button;
-  GMenuModel         *context_menu;
   GtkWidget          *popover;
 
   GSimpleActionGroup *actions;
@@ -47,6 +47,7 @@ struct _CallsHistoryRow {
   CallsCallGroup     *group;
   CallsBestMatch     *contact;
   GBindingGroup      *contact_bindings;
+  GSignalGroup       *contact_signals;
 
 #ifdef HAVE_PRIEL
   GtkWidget          *context_bin;
@@ -140,7 +141,47 @@ static const GActionEntry entries[] =
 };
 
 
+/* The same for all rows: what it does is in their actions */
+static GMenuModel *
+get_menu (void)
+{
+  static GMenuModel *menu = NULL;
+
+  if (!menu) {
+    g_autoptr (GtkBuilder) builder = gtk_builder_new_from_resource ("/org/gnome/Calls/ui/history-menu.ui");
+
+    menu = g_object_ref (G_MENU_MODEL (gtk_builder_get_object (builder, "context_menu")));
+  }
+
+  return menu;
+}
+
+
 #ifdef HAVE_PRIEL
+/* Never seen. Priel makes the widgets of a menu as soon as it has one, for up to 200 rows, although nobody opens
+ * those of most rows. But without one a long press does nothing (atoll-os/priel#62) */
+static GMenuModel *
+get_placeholder (void)
+{
+  static GMenu *menu = NULL;
+
+  if (!menu) {
+    menu = g_menu_new ();
+    g_menu_append (menu, "…", "row-history.delete-call");
+  }
+
+  return G_MENU_MODEL (menu);
+}
+
+
+static void
+on_setup_menu (CallsHistoryRow *self)
+{
+  update_actions (self);
+  priel_context_bin_set_menu_model (PRIEL_CONTEXT_BIN (self->context_bin), get_menu ());
+}
+
+
 static PrielSwipeAction *
 new_swipe_action (const char    *title,
                   const char    *icon_name,
@@ -209,9 +250,9 @@ add_touch (CallsHistoryRow *self)
   g_object_unref (self->content);
 
   priel_context_bin_set_child (PRIEL_CONTEXT_BIN (self->context_bin), self->swipe_bin);
-  priel_context_bin_set_menu_model (PRIEL_CONTEXT_BIN (self->context_bin), self->context_menu);
+  priel_context_bin_set_menu_model (PRIEL_CONTEXT_BIN (self->context_bin), get_placeholder ());
   g_signal_connect_object (self->context_bin, "setup-menu",
-                           G_CALLBACK (update_actions), self, G_CONNECT_SWAPPED);
+                           G_CALLBACK (on_setup_menu), self, G_CONNECT_SWAPPED);
 
   adw_bin_set_child (ADW_BIN (self), self->context_bin);
 }
@@ -232,7 +273,7 @@ show_menu (CallsHistoryRow *self,
   update_actions (self);
 
   if (!self->popover) {
-    self->popover = gtk_popover_menu_new_from_model (self->context_menu);
+    self->popover = gtk_popover_menu_new_from_model (get_menu ());
     gtk_widget_set_parent (self->popover, GTK_WIDGET (self));
   }
   gtk_popover_set_pointing_to (GTK_POPOVER (self->popover), &(GdkRectangle) { x, y, 1, 1 });
@@ -290,12 +331,20 @@ add_touch (CallsHistoryRow *self)
 
 
 static void
+update_avatar (CallsHistoryRow *self)
+{
+  calls_avatar_set_icon (self->avatar, self->contact ? calls_best_match_get_avatar_icon (self->contact) : NULL);
+}
+
+
+static void
 calls_history_row_dispose (GObject *object)
 {
   CallsHistoryRow *self = CALLS_HISTORY_ROW (object);
 
   g_clear_pointer (&self->popover, gtk_widget_unparent);
   g_clear_object (&self->contact_bindings);
+  g_clear_object (&self->contact_signals);
   g_clear_object (&self->contact);
   g_clear_object (&self->group);
   g_clear_object (&self->actions);
@@ -320,7 +369,6 @@ calls_history_row_class_init (CallsHistoryRowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, type);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, details);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, button);
-  gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, context_menu);
 
 #ifndef HAVE_PRIEL
   gtk_widget_class_install_action (widget_class, "menu.popup", NULL, menu_popup_activated);
@@ -344,7 +392,8 @@ calls_history_row_init (CallsHistoryRow *self)
                              calls_number_isolate_binding, NULL, NULL, NULL);
   g_binding_group_bind (self->contact_bindings, "primary-info", self->avatar, "text", G_BINDING_SYNC_CREATE);
   g_binding_group_bind (self->contact_bindings, "has-individual", self->avatar, "show-initials", G_BINDING_SYNC_CREATE);
-  g_binding_group_bind (self->contact_bindings, "avatar", self->avatar, "custom-image", G_BINDING_SYNC_CREATE);
+  self->contact_signals = g_signal_group_new (CALLS_TYPE_BEST_MATCH);
+  g_signal_group_connect_swapped (self->contact_signals, "notify::avatar", G_CALLBACK (update_avatar), self);
 
   add_touch (self);
   calls_widget_only_tap (GTK_WIDGET (self->button));
@@ -396,8 +445,10 @@ calls_history_row_set_group (CallsHistoryRow *self,
     close_menu (self);
   g_clear_object (&self->contact);
   g_binding_group_set_source (self->contact_bindings, NULL);
+  g_signal_group_set_target (self->contact_signals, NULL);
 
   if (!group) {
+    update_avatar (self);
 #ifdef HAVE_PRIEL
     update_swipe_actions (self);
 #endif
@@ -411,6 +462,9 @@ calls_history_row_set_group (CallsHistoryRow *self,
     g_binding_group_set_source (self->contact_bindings, self->contact);
   else
     gtk_label_set_label (self->name, calls_best_match_get_primary_info (NULL));
+
+  g_signal_group_set_target (self->contact_signals, self->contact);
+  update_avatar (self);
 
   n = calls_call_group_get_n_records (group);
   count = g_strdup_printf ("(%u)", n);

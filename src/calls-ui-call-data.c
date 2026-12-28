@@ -63,6 +63,8 @@ struct _CallsUiCallData {
 
   CallsCall      *call;
   CallsBestMatch *best_match;
+  GdkTexture     *avatar;       /* of best_match, once somebody asked for it */
+  gboolean        avatar_read;
 
   GTimer         *timer;
   gdouble         active_time;
@@ -160,7 +162,12 @@ calls_ui_call_data_get_avatar_icon (CuiCall *call_data)
 
   g_return_val_if_fail (CALLS_UI_CALL_DATA (self), NULL);
 
-  return GDK_PAINTABLE (calls_best_match_get_avatar (self->best_match));
+  if (!self->avatar_read) {
+    self->avatar = calls_best_match_get_avatar (self->best_match);
+    self->avatar_read = TRUE;
+  }
+
+  return GDK_PAINTABLE (self->avatar);
 }
 
 
@@ -383,6 +390,8 @@ on_notify_avatar (CallsUiCallData *self)
 {
   g_assert (CALLS_IS_UI_CALL_DATA (self));
 
+  g_clear_object (&self->avatar);
+  self->avatar_read = FALSE;
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_AVATAR_ICON]);
 }
 
@@ -627,6 +636,7 @@ calls_ui_call_data_dispose (GObject *object)
   CallsUiCallData *self = CALLS_UI_CALL_DATA (object);
 
   g_clear_object (&self->call);
+  g_clear_object (&self->avatar);
   g_clear_object (&self->best_match);
 
   g_clear_pointer (&self->origin_id, g_free);

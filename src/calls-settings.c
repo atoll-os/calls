@@ -195,7 +195,7 @@ calls_settings_class_init (CallsSettingsClass *klass)
                          "country code",
                          "The country code (usually from the modem)",
                          "",
-                         G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+                         G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
   props[PROP_AUTOLOAD_PLUGINS] =
     g_param_spec_boxed ("autoload-plugins",

@@ -1439,7 +1439,9 @@ test_touch_history (void)
       /* a long press opens the menu at the finger, and not as a sheet */
       touch (120, 120, y, 0, 900);
       g_assert_null (get_dialog (window));
-      g_assert_nonnull (find (bin, GTK_TYPE_POPOVER));
+      /* made at this moment, with all that belongs to it */
+      g_assert_nonnull (find_text (find (bin, GTK_TYPE_POPOVER), "Copy number"));
+      g_assert_nonnull (find_text (find (bin, GTK_TYPE_POPOVER), "Delete Call"));
       priel_context_bin_popdown (PRIEL_CONTEXT_BIN (bin));
       spin (300);
       g_assert_cmpuint (left_app->len, ==, 0);

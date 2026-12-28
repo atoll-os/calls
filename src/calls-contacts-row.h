@@ -26,7 +26,6 @@ GtkWidget       *calls_contacts_row_new      (void);
 void             calls_contacts_row_set_item (CallsContactsRow *self,
                                               FolksIndividual  *item);
 FolksIndividual *calls_contacts_row_get_item (CallsContactsRow *self);
-GdkPaintable    *calls_contacts_row_get_avatar (FolksIndividual *individual);
 char            *calls_contacts_row_get_number (FolksPhoneFieldDetails *phone);
 
 G_END_DECLS

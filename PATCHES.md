@@ -51,7 +51,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | manager: Decline the calls of blocked numbers | Atoll | see "Blocked numbers" |
 | Block a number, and see which ones are blocked | Atoll | `app.preferences` as in upstream's draft [!690](https://gitlab.gnome.org/GNOME/calls/-/merge_requests/690) |
 | po: German for blocked numbers | Atoll | |
-| contacts-row: Load photos in a thread, keep small | Atoll | the history and the dial pad's suggestions still load a photo in full size (`calls_best_match_get_avatar ()`) |
+| contacts-row: Load photos in a thread, keep small | Atoll | moved to `calls-avatar.c` by "Load the photos of all lists in a thread" |
 | subprojects: The dial pad does not call for a swipe | Atoll | in libcall-ui |
 | main-window: The menu is a sheet when narrow | Atoll | only with Priel; the order and the words are those of all of Atoll's apps |
 | po: German for the main menu | Atoll | |
@@ -77,6 +77,14 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | tests: Look at the whole app with large text | Atoll | |
 | tests: Close a popover while it opens | Atoll | belongs to "tests: Do not depend on focus, grabs and load" |
 | new-call-box: Show all keys on a phone's side | Atoll | needs libcall-ui's wide dial pad |
+| settings: Say when the country code changes | Atoll | a bug of upstream's |
+| contacts-provider: Read each number once | Atoll | see "Scrolling" |
+| Load the photos of all lists in a thread | Atoll | from our Contacts |
+| util: Ask for the messages app once | Atoll | |
+| history-row: Make the menu when it opens | Atoll | can go when Priel does it (atoll-os/priel#62) |
+| history-box: Add fewer rows at a time | Atoll | |
+| tests: Count what a row costs that scrolls by | Atoll | |
+| tests: Measure how the history scrolls | Atoll | the probe is from our Contacts |
 
 ## libcall-ui
 
@@ -113,6 +121,31 @@ calls. None may call, and a tap must.
 The keyboard on the screen opened with this page although nobody tapped the search, because the entry gets every key
 that is typed (`key-capture-widget`). Atoll's GTK `4.24.1+ds-1+atoll3` tells the compositor to leave the keyboard away
 until the entry itself is tapped, so nothing is changed here.
+
+## Scrolling
+
+A row of the history may cost what a row of Priel's demo costs. `tests/scroll-bench/scroll-bench.sh PROGRAM` measures it
+in a compositor of its own, with 500 invented calls and 300 invented contacts, a third of them with photos. Main thread,
+in millions of instructions, 360x780 at 60 Hz, on a PC (2026-12-28):
+
+| | before | after | Priel's demo |
+|---|---|---|---|
+| until the list is still | 22741 | 6262 | 6011 |
+| slowly down | 52847 | 905 | 2134 |
+| flung down | 53420 | 1877 | 7401 |
+| flung back up | 7987 | 2432 | 5478 |
+| the longest frame of those three | 736 | 268 | 201 |
+
+The legs last as long, but do not bind as many rows: the demo has more of them. For each row that is bound on the way
+back it is 504 thousand after and 387 thousand in the demo.
+
+Most of it was the search for a name: every new number went through all numbers of all contacts, twice. `calls-number-index.vala`
+finds the same contact as that search did (36000 random numbers in six countries' settings, no difference). The rest were
+menus, photos and the question for the messages app. The swipe actions are still made for each row: they are 17 of 1764 thousand.
+The longest frame that is left is on the way back up, as long as before (278). It is not the list that becomes short
+again at the top: without that it takes 266. What it is has not been looked into.
+
+`tests/test-scroll.c` counts all that. A row must not read files, parse numbers or make a menu when it scrolls by.
 
 ## Blocked numbers
 
