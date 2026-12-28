@@ -35,7 +35,8 @@
 
 /* A list view makes 200 rows as soon as there are as many items: too many for the start */
 #define N_ROWS_START 40
-#define N_ROWS_MORE 100
+#define N_ROWS_MORE 20
+#define N_ROWS_JUMP 100
 #define PAGES_LEFT 3
 
 struct _CallsHistoryBox {
@@ -118,7 +119,10 @@ on_scrolled (CallsHistoryBox *self,
     gtk_slice_list_model_set_size (self->slice, N_ROWS_START);
   else if (position + (1 + PAGES_LEFT) * page_size > gtk_adjustment_get_upper (adjustment) &&
            size < g_list_model_get_n_items (G_LIST_MODEL (self->history)))
-    gtk_slice_list_model_set_size (self->slice, size + N_ROWS_MORE);
+    /* A few, for they are made within one frame. More for who is at the end already: End, or the scrollbar */
+    gtk_slice_list_model_set_size (self->slice,
+                                   size + (position + page_size < gtk_adjustment_get_upper (adjustment) ?
+                                           N_ROWS_MORE : N_ROWS_JUMP));
 }
 
 
