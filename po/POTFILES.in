@@ -22,6 +22,7 @@ src/calls-notifier.c
 src/calls-preferences-dialog.c
 src/ui/account-overview.ui
 src/ui/call-details.ui
+src/ui/history-menu.ui
 src/ui/history-row.ui
 src/calls-other-call-row.c
 src/calls-ui-call-data.c

@@ -40,7 +40,6 @@ struct _CallsHistoryRow {
   GtkImage           *type;
   GtkLabel           *details;
   GtkButton          *button;
-  GMenuModel         *context_menu;
   GtkWidget          *popover;
 
   GSimpleActionGroup *actions;
@@ -142,7 +141,47 @@ static const GActionEntry entries[] =
 };
 
 
+/* The same for all rows: what it does is in their actions */
+static GMenuModel *
+get_menu (void)
+{
+  static GMenuModel *menu = NULL;
+
+  if (!menu) {
+    g_autoptr (GtkBuilder) builder = gtk_builder_new_from_resource ("/org/gnome/Calls/ui/history-menu.ui");
+
+    menu = g_object_ref (G_MENU_MODEL (gtk_builder_get_object (builder, "context_menu")));
+  }
+
+  return menu;
+}
+
+
 #ifdef HAVE_PRIEL
+/* Never seen. Priel makes the widgets of a menu as soon as it has one, for up to 200 rows, although nobody opens
+ * those of most rows. But without one a long press does nothing (atoll-os/priel#62) */
+static GMenuModel *
+get_placeholder (void)
+{
+  static GMenu *menu = NULL;
+
+  if (!menu) {
+    menu = g_menu_new ();
+    g_menu_append (menu, "…", "row-history.delete-call");
+  }
+
+  return G_MENU_MODEL (menu);
+}
+
+
+static void
+on_setup_menu (CallsHistoryRow *self)
+{
+  update_actions (self);
+  priel_context_bin_set_menu_model (PRIEL_CONTEXT_BIN (self->context_bin), get_menu ());
+}
+
+
 static PrielSwipeAction *
 new_swipe_action (const char    *title,
                   const char    *icon_name,
@@ -211,9 +250,9 @@ add_touch (CallsHistoryRow *self)
   g_object_unref (self->content);
 
   priel_context_bin_set_child (PRIEL_CONTEXT_BIN (self->context_bin), self->swipe_bin);
-  priel_context_bin_set_menu_model (PRIEL_CONTEXT_BIN (self->context_bin), self->context_menu);
+  priel_context_bin_set_menu_model (PRIEL_CONTEXT_BIN (self->context_bin), get_placeholder ());
   g_signal_connect_object (self->context_bin, "setup-menu",
-                           G_CALLBACK (update_actions), self, G_CONNECT_SWAPPED);
+                           G_CALLBACK (on_setup_menu), self, G_CONNECT_SWAPPED);
 
   adw_bin_set_child (ADW_BIN (self), self->context_bin);
 }
@@ -234,7 +273,7 @@ show_menu (CallsHistoryRow *self,
   update_actions (self);
 
   if (!self->popover) {
-    self->popover = gtk_popover_menu_new_from_model (self->context_menu);
+    self->popover = gtk_popover_menu_new_from_model (get_menu ());
     gtk_widget_set_parent (self->popover, GTK_WIDGET (self));
   }
   gtk_popover_set_pointing_to (GTK_POPOVER (self->popover), &(GdkRectangle) { x, y, 1, 1 });
@@ -330,7 +369,6 @@ calls_history_row_class_init (CallsHistoryRowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, type);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, details);
   gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, button);
-  gtk_widget_class_bind_template_child (widget_class, CallsHistoryRow, context_menu);
 
 #ifndef HAVE_PRIEL
   gtk_widget_class_install_action (widget_class, "menu.popup", NULL, menu_popup_activated);

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <menu id="context_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Send SMS</attribute>
+        <attribute name="action">row-history.new-sms</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Copy number</attribute>
+        <attribute name="action">row-history.copy-number</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Add contact</attribute>
+        <attribute name="action">row-history.new-contact</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Delete Call</attribute>
+        <attribute name="action">row-history.delete-call</attribute>
+      </item>
+    </section>
+  </menu>
+</interface>
