@@ -85,6 +85,7 @@ commit is written to go upstream; offering one there is done by hand, not by an 
 | history-box: Add fewer rows at a time | Atoll | |
 | tests: Count what a row costs that scrolls by | Atoll | |
 | tests: Measure how the history scrolls | Atoll | the probe is from our Contacts |
+| scroll-bench: Lock out modem and session | Atoll | see "Scrolling" |
 
 ## libcall-ui
 
@@ -125,8 +126,8 @@ until the entry itself is tapped, so nothing is changed here.
 ## Scrolling
 
 A row of the history may cost what a row of Priel's demo costs. `tests/scroll-bench/scroll-bench.sh PROGRAM` measures it
-in a compositor of its own, with 500 invented calls and 300 invented contacts, a third of them with photos. Main thread,
-in millions of instructions, 360x780 at 60 Hz, on a PC (2026-12-28):
+in the session it is started in, with 500 invented calls and 500 invented contacts, a third of them with photos. Main
+thread, in millions of instructions, 360x780 at 60 Hz, in a headless mutter on a PC (2026-12-28):
 
 | | before | after | Priel's demo |
 |---|---|---|---|
@@ -145,7 +146,13 @@ menus, photos and the question for the messages app. The swipe actions are still
 The longest frame that is left is on the way back up, as long as before (278). It is not the list that becomes short
 again at the top: without that it takes 266. What it is has not been looked into.
 
-`tests/test-scroll.c` counts all that. A row must not read files, parse numbers or make a menu when it scrolls by.
+The script may run on a phone in use: it cannot call, and touches neither the modem, the running Calls, nor the person's
+history and contacts. Calls starts without its modules for modem and VoIP, the system bus leads nowhere, the session bus is
+a new one that starts only the address book, and all folders are thrown away. The probe checks that before the app runs,
+and refuses every connection but the ones to the screen and to that bus. Whoever changes it: take each of these away
+once, and the run has to stop.
+
+`tests/test-scroll.c` counts what a row does. It must not read files, parse numbers or make a menu when it scrolls by.
 
 ## Blocked numbers
 

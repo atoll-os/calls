@@ -21,6 +21,9 @@
 #include <linux/perf_event.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <errno.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <gtk/gtk.h>
 
 #define MAX_SAMPLES 60000
@@ -224,6 +227,82 @@ gdk_texture_new_from_file (GFile *file, GError **error)
   return real (file, error);
 }
 
+/* ---- what it must not reach ---- */
+
+static guint n_refused;
+
+/* The screen, and what is in the throw-away folder or on the bus of this run. Not the system bus with the modem,
+ * not the session of the person, and no network */
+static gboolean
+may_connect (const struct sockaddr *address, socklen_t length)
+{
+  const struct sockaddr_un *un = (const struct sockaddr_un *) address;
+  const char *dir = getenv ("SCROLL_PROBE_DIR"), *screen = getenv ("WAYLAND_DISPLAY");
+  char path[sizeof un->sun_path + 1] = "";
+
+  if (address->sa_family != AF_UNIX || length <= sizeof (sa_family_t))
+    return FALSE;
+  memcpy (path, un->sun_path, MIN (length - sizeof (sa_family_t), sizeof un->sun_path));
+  if (path[0] == 0)
+    memmove (path, path + 1, sizeof path - 1);
+  if (strstr (path, "/../"))
+    return FALSE;
+
+  return (screen && !strcmp (path, screen)) ||
+         (dir && *dir && g_str_has_prefix (path, dir) && path[strlen (dir)] == '/');
+}
+
+int
+connect (int fd, const struct sockaddr *address, socklen_t length)
+{
+  static int (*real) (int, const struct sockaddr *, socklen_t);
+
+  if (!real)
+    real = dlsym (RTLD_NEXT, "connect");
+  if (getenv ("SCROLL_PROBE") && !may_connect (address, length)) {
+    g_atomic_int_inc (&n_refused);
+    errno = EACCES;
+    return -1;
+  }
+  return real (fd, address, length);
+}
+
+static void
+stop_unless (gboolean fine, const char *what)
+{
+  if (fine)
+    return;
+  fprintf (stderr, "scroll-probe: %s, stopping\n", what);
+  _exit (2);
+}
+
+static void
+check_alone (const char *dir)
+{
+  const char *system_bus = g_getenv ("DBUS_SYSTEM_BUS_ADDRESS"), *session_bus = g_getenv ("DBUS_SESSION_BUS_ADDRESS");
+  g_autofree char *nowhere = NULL;
+  GSettingsSchemaSource *schemas = g_settings_schema_source_get_default ();
+  g_autoptr (GSettingsSchema) schema = NULL;
+
+  stop_unless (dir && *dir == '/', "no folder of its own");
+  nowhere = g_strdup_printf ("unix:path=%s/", dir);
+  stop_unless (g_str_has_prefix (g_get_user_data_dir (), dir) && g_str_has_prefix (g_get_user_config_dir (), dir) &&
+               g_str_has_prefix (g_get_user_runtime_dir (), dir) && g_str_has_prefix (g_get_home_dir (), dir),
+               "not in its own folder");
+  stop_unless (system_bus && g_str_has_prefix (system_bus, nowhere), "the system bus could be reached");
+  stop_unless (session_bus && g_str_has_prefix (session_bus, nowhere), "not on a bus of its own");
+  stop_unless (!g_getenv ("CALLS_RECORD_DIR") && !g_getenv ("CALLS_SIP_ACCOUNT_FILE"), "a history from outside");
+
+  if (schemas)
+    schema = g_settings_schema_source_lookup (schemas, "org.gnome.Calls", TRUE);
+  if (schema) {
+    g_autoptr (GSettings) settings = g_settings_new_full (schema, NULL, NULL);
+    g_auto (GStrv) plugins = g_settings_get_strv (settings, "autoload-plugins");
+
+    stop_unless (!plugins[0], "Calls would load its modem");
+  }
+}
+
 /* ---- frames ---- */
 
 static double frame_work, frame_start, frame_cpu_start, last_start;
@@ -382,7 +461,7 @@ static gboolean
 next_leg_cb (gpointer data G_GNUC_UNUSED)
 {
   if (leg == G_N_ELEMENTS (legs)) {
-    printf ("\nDONE\n");
+    printf ("\nconnections refused: %u\nDONE\n", n_refused);
     fflush (stdout);
     _exit (0);
   }
@@ -579,11 +658,9 @@ g_application_run (GApplication *app, int argc, char **argv)
   if (!real)
     real = dlsym (RTLD_NEXT, "g_application_run");
 
-  /* Only ever in the throw-away folder: nobody's own contacts */
-  if (mode && (!dir || !*dir || !g_str_has_prefix (g_get_user_data_dir (), dir))) {
-    fprintf (stderr, "scroll-probe: not in its own folder, stopping\n");
-    _exit (2);
-  }
+  /* Only ever in the throw-away folder: nobody's own contacts or calls, and no modem */
+  if (mode)
+    check_alone (dir);
   if (g_strcmp0 (mode, "seed") == 0) {
     /* Calls itself reads contacts through Folks only */
     if (!dlopen ("libebook-1.2.so.21", RTLD_NOW | RTLD_GLOBAL))
